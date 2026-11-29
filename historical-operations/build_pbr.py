@@ -57,9 +57,15 @@ def main():
                 if rec.get('md5') and hashlib.md5(data).hexdigest()!=rec['md5']: raise ValueError('Asset hash mismatch')
                 return data,fmt
         raise ValueError('No supported asset format')
+    def channel_at(files, aliases, quality):
+        for key in aliases:
+            if key in files and quality in files[key]:
+                return files[key][quality]
+        raise ValueError('Missing channel/resolution '+str(aliases)+' '+quality+'; available keys: '+str(list(files)))
     ground=info('asphalt_02')
-    for channel in ['diff','nor_gl','rough']:
-        data,fmt=get_file(ground[channel][a.quality],['jpg','png'])
+    print('Asphalt API channels:',list(ground),flush=True)
+    for channel,aliases in [('diff',('Diffuse','diff','diffuse')),('nor_gl',('nor_gl',)),('rough',('Rough','rough','roughness'))]:
+        data,fmt=get_file(channel_at(ground,aliases,a.quality),['jpg','png'])
         save('asphalt_'+channel+'.'+fmt,data,'https://polyhaven.com/a/asphalt_02','CC0','Rob Tuytel')
     for key,asset,author in [
         ('day','derelict_airfield_01','Alexander Scholten'),
@@ -67,7 +73,9 @@ def main():
         ('night','rogland_clear_night','Greg Zaal'),
         ('industrial','teufelsberg_ground_2','Greg Zaal'),
         ('interior','hangar_interior','Dimitrios Savva; Jarod Guest')]:
-        data,fmt=get_file(info(asset)['hdr'][a.quality],['hdr','exr'])
+        files=info(asset)
+        print(asset,'API channels:',list(files),flush=True)
+        data,fmt=get_file(channel_at(files,('hdri','hdr'),a.quality),['hdr','exr'])
         save(key+'.'+fmt,data,'https://polyhaven.com/a/'+asset,'CC0',author)
     (out/'asset-manifest.json').write_text(json.dumps(records,indent=2),encoding='utf8')
     print('Validated',len(records),'assets')
