@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CENTURION — Night cinematic preview</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101419;color:#e6ebef;font:16px system-ui,sans-serif}main{max-width:880px;margin:auto;padding:24px}h1{font-size:clamp(1.4rem,4vw,2rem);margin:0 0 12px}fieldset{border:1px solid #4b5563;border-radius:12px;padding:16px}legend{padding:0 8px}input{accent-color:#a8c1c8}label{display:inline-block;margin:8px 16px 12px 2px}.scene{--sky:#17232e;--far:#34434b;--near:#242d32;--water:#52636e;--light:#c1bda6;--haze:#9aa7b0;background:#0a0e12;border:1px solid #47515c;border-radius:12px;overflow:hidden;margin-top:12px}.scene svg{display:block;width:100%;height:auto}#green:checked~.scene{--sky:#18261d;--far:#394d3b;--near:#27352a;--water:#596c58;--light:#c1cbb2;--haze:#91a78c}#cyan:checked~.scene{--sky:#18282e;--far:#3d5056;--near:#28383d;--water:#60747a;--light:#c2ced0;--haze:#9aafb3}p{line-height:1.55}.note{color:#a9b5bf;font-size:.9rem}
+</style></head>
+<body><main>
+<h1>Night cinematic preview</h1>
+<p>Studio di color grading per scene notturne stilizzate. Confronto estetico su un paesaggio costiero interamente sintetico.</p>
+<fieldset><legend>Palette cinematografica</legend>
+<input type="radio" name="palette" id="natural" checked><label for="natural">Naturale</label>
+<input type="radio" name="palette" id="green"><label for="green">Verde</label>
+<input type="radio" name="palette" id="cyan"><label for="cyan">Bianco-azzurra</label>
+<div class="scene"><svg viewBox="0 0 960 540" role="img" aria-label="Illustrazione di una costa notturna, con luna, montagne e acqua">
+<defs>
+<radialGradient id="vignette"><stop offset=".45" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".62"/></radialGradient>
+<linearGradient id="fog" x2="0" y2="1"><stop stop-color="var(--haze)" stop-opacity="0"/><stop offset=".5" stop-color="var(--haze)" stop-opacity=".16"/><stop offset="1" stop-color="var(--haze)" stop-opacity="0"/></linearGradient>
+<filter id="grain"><feTurbulence type="fractalNoise" baseFrequency=".72" numOctaves="2" seed="11" stitchTiles="stitch"/></filter>
+</defs>
+<path fill="var(--sky)" d="M0 0H960V540H0Z"/>
+<circle cx="733" cy="125" r="32" fill="var(--light)" opacity=".65"/>
+<path fill="var(--far)" d="M0 326L100 252 190 290 298 189 420 301 523 226 649 293 780 213 960 314V540H0Z"/>
+<path fill="var(--water)" d="M0 366H960V540H0Z"/>
+<path fill="var(--near)" d="M0 330L142 305 226 357 355 373 420 540H0ZM960 320L815 304 748 368 668 410 630 540H960Z"/>
+<path stroke="var(--light)" stroke-width="2" opacity=".25" d="M480 402h90m-67 15h135m-172 19h128m-50 20h95"/>
+<rect y="260" width="960" height="150" fill="url(#fog)"/>
+<rect width="960" height="540" filter="url(#grain)" opacity=".045"/>
+<rect width="960" height="540" fill="url(#vignette)"/>
+</svg></div></fieldset>
+<p class="note">Anteprima grafica statica: palette, grana, foschia e vignettatura. Non simula un sensore, non elabora immagini esterne, non è collegata a telemetria, missioni o sistemi operativi. Nessuna dipendenza esterna.</p>
+</main></body></html>
