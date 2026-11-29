@@ -4,6 +4,9 @@
 window.PILOTA3D = (() => {
   const URL = "assets/pilota.glb", ALTEZZA = 1.78;
   const BONES = ["root", "spine", "head", "thigh_L", "thigh_R", "shin_L", "shin_R", "foot_L", "foot_R", "upperarm_L", "upperarm_R", "forearm_L", "forearm_R"];
+  // Sole height sampled from this rig at 1/32-cycle intervals (metres at 1.78 m).
+  const SOLE = { cammina: [0,-.001500,.000725,.007437,.017227,.026111,.031985,.035863,.037222],
+    corsa: [0,-.000926,.009472,.027870,.044256,.059735,.072356,.080739,.083675] };
   let base = null, prom = null;
   function carica() {
     if (prom) return prom;
@@ -66,6 +69,9 @@ window.PILOTA3D = (() => {
       set("shin_L", Math.max(0,sw)*a*.8); set("shin_R", Math.max(0,-sw)*a*.8);
       set("upperarm_L", sw*a*.6); set("upperarm_R", -sw*a*.6);
       set("forearm_L",-.18); set("forearm_R",-.18);
+      const h = SOLE[nome], phase = Math.asin(Math.min(1, Math.abs(sw))) * 16 / Math.PI;
+      const i = Math.min(h.length-2, Math.floor(phase));
+      drop = (h[i] + (h[i+1]-h[i])*(phase-i)) * p.scale.y;
     } else if (nome === "rannicchiato") {
       ["L","R"].forEach(s => { set("thigh_"+s,-1.4); set("shin_"+s,1.8); set("upperarm_"+s,-.6); set("forearm_"+s,-.8); });
       set("spine",.28); drop=.35;
@@ -78,9 +84,9 @@ window.PILOTA3D = (() => {
       set("upperarm_L",0,0,2.4); set("upperarm_R",0,0,-2.4); set("forearm_L",-.2); set("forearm_R",-.2); set("shin_L",.18); set("shin_R",.25);
     } else if (nome === "saluta_seduto") {
       ["L","R"].forEach(s => { set("thigh_"+s,-1.35); set("shin_"+s,1.35); });
-      set("upperarm_L",0,0,2.25+.15*sw); set("forearm_L",-.5); drop=.32;
+      set("upperarm_L",-.20,0,-.90); set("forearm_L",-.60,0,-1.40+.12*sw); drop=.32;
     } else if (nome === "saluta") {
-      set("upperarm_L",0,0,2.25+.15*sw); set("forearm_L",-.5);
+      set("upperarm_L",-.20,0,-.90); set("forearm_L",-.60,0,-1.40+.12*sw);
     } else if (nome === "sostenuto") {
       set("upperarm_L",0,0,1.0); set("upperarm_R",0,0,-1.0); set("thigh_L",-sw*.2); set("thigh_R",sw*.2);
     } else if (nome === "punta") {
