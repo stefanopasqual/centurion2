@@ -1,0 +1,22 @@
+const fs=require('node:fs'), vm=require('node:vm'), assert=require('node:assert/strict'), path=require('node:path');
+const root=path.resolve(process.argv[2]);
+const mapSrc=fs.readFileSync(path.join(root,'js/maps5.js'),'utf8');
+const uiSrc=fs.readFileSync(path.join(root,'js/volo.js'),'utf8');
+function el(){return {children:[],style:{},appendChild(x){this.children.push(x)},append(...x){this.children.push(...x)},replaceChildren(){this.children=[]},addEventListener(){}}}
+const cards=el(), close=el(), heading=el(), modal=el(); modal.querySelector=s=>({'#map5-cards':cards,'#map5-close':close,'h2':heading}[s]);
+const body=el(), counts={ask:0,close:0,rebuild:0,open:0}; let answer=false;
+const state={window:{confirm(){counts.ask++;return answer}},document:{readyState:'loading',addEventListener(){},createElement:(tag)=>tag==='div'&&!body.children.length?modal:el(),body,getElementById:()=>null},REGIONS:[{name:'A',icon:'',desc:''},{name:'B',icon:'',desc:''}],SCENARIO_DEFAULT:{},clone:()=>({}),trasla:(_,r)=>({id:r.name}),APP:{play(){},ricostruisci(){counts.rebuild++}},VOLO:{stato:null,attivo:true,chiudi(){counts.close++},apri(){counts.open++}}};
+vm.createContext(state); const start=mapSrc.indexOf('let modal=null;'); const end=mapSrc.lastIndexOf('})();'); assert(start>=0&&end>start); vm.runInContext(mapSrc.slice(start,end),state);
+function clickFree(i=0){cards.children[i].children[2].children[0].onclick()}
+const api=state.window.CENTURION_MAPPE5;
+api.openFree();assert.equal(cards.children.length,2);assert.equal(cards.children[0].children[2].children.length,1);assert.equal(heading.textContent,'Cambia mappa - Volo libero');
+clickFree();assert.equal(counts.ask,0);assert.equal(counts.rebuild,1);assert.equal(counts.open,1);
+state.VOLO.stato={};api.openFree();clickFree(1);assert.equal(counts.ask,1);assert.equal(counts.rebuild,1);assert.equal(counts.close,1);assert.equal(modal.style.display,'block');
+answer=true;clickFree(1);assert.equal(counts.ask,2);assert.equal(counts.rebuild,2);assert.equal(counts.close,2);assert.equal(counts.open,2);assert.equal(state.APP.sc.id,'B');assert.equal(modal.style.display,'none');
+api.openFree();close.onclick();assert.equal(modal.style.display,'none');assert.equal(counts.rebuild,2);
+api.open();assert.equal(cards.children[0].children[2].children.length,2);
+const binds=['m.querySelector("#vl-map-start").onclick = () => window.CENTURION_MAPPE5.openFree();','const mapPause = m.querySelector("#vl-map-pause"); if (mapPause) mapPause.onclick = () => window.CENTURION_MAPPE5.openFree();'];let calls=0;
+const btn=el();const ctx={m:{querySelector:()=>btn},window:{CENTURION_MAPPE5:{openFree(){calls++}}}};
+for(const bind of binds){assert(uiSrc.includes(bind));vm.runInNewContext(bind,ctx);btn.onclick();}
+assert.equal(calls,2);assert(uiSrc.includes('S.lezione ? ""'));
+console.log('PASS: Free Flight map selector setup/pause, cancellation, confirmation, close, general selector');

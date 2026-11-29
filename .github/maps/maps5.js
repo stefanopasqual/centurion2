@@ -65,12 +65,14 @@ function trasla(sc,r){
  return sc;
 }
 let modal=null;
-function show(){
+function show(freeOnly=false){
+ freeOnly = freeOnly === true;
  if(!modal){modal=document.createElement("div");modal.id="centurion-map5-modal";modal.style.cssText="position:fixed;inset:0;z-index:20050;background:#04101bec;overflow:auto;padding:24px 12px;color:#f1f6fc;font:15px system-ui,sans-serif";
  modal.innerHTML='<div style="max-width:890px;margin:auto"><div style="display:flex;justify-content:space-between;align-items:center;gap:12px"><h2 style="margin:4px 0 16px">🌍 Scenari geografici · CENTURION2</h2><button id="map5-close" style="padding:10px;border-radius:8px">✕ Chiudi</button></div><p style="opacity:.8">'+REGIONS.length+' aree reali da 10.000 km² ciascuna (100 × 100 km). Altimetria 3D e immagini satellitari online; edifici e unità tattiche non sono ricostruzioni fotogrammetriche.</p><div id="map5-cards" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px"></div></div>';
  document.body.appendChild(modal);
  modal.querySelector("#map5-close").onclick=()=>modal.style.display="none";
  modal.addEventListener("click",e=>{if(e.target===modal)modal.style.display="none";});}
+ modal.querySelector("h2").textContent=freeOnly?"Cambia mappa - Volo libero":"Scenari geografici - CENTURION2";
  const cards=modal.querySelector("#map5-cards");cards.replaceChildren();
  REGIONS.forEach(r=>{
   const card=document.createElement("div");card.style.cssText="background:#15273c;border:1px solid #466784;border-radius:14px;padding:16px";
@@ -78,6 +80,7 @@ function show(){
   const desc=document.createElement("p");desc.textContent=r.desc+" · Superficie 10.000 km²";desc.style.cssText="min-height:44px;color:#d2ddea";
   const buttons=document.createElement("div");buttons.style.cssText="display:flex;gap:8px;flex-wrap:wrap";
   function make(label,mode){const b=document.createElement("button");b.textContent=label;b.style.cssText="flex:1;min-width:98px;background:"+(mode==="free"?"#166387":"#284566")+";color:white;border:1px solid #6b96b4;padding:12px 7px;border-radius:9px;font-weight:700;cursor:pointer";b.onclick=()=>{
+   if(freeOnly && typeof VOLO!=="undefined" && VOLO.stato && !window.confirm("Cambiare mappa termina il volo in corso. Continuare?"))return;
    const sc=trasla(clone(SCENARIO_DEFAULT),r);
    if(typeof APP==="undefined"||!APP.ricostruisci){alert("Simulatore non ancora pronto");return;}
    if(typeof MONDO3D!=="undefined"&&MONDO3D.attiva)MONDO3D.chiudi();
@@ -93,7 +96,7 @@ function show(){
     setTimeout(()=>{MAPPA.map?.invalidateSize();MAPPA.fitScenario();},80);
    }
   };buttons.appendChild(b);}
-  make("🕹 Volo libero","free");make("✈ Missione","mission");
+  make("🕹 Volo libero","free");if(!freeOnly)make("✈ Missione","mission");
   card.append(title,desc,buttons);cards.appendChild(card);
  });
  modal.style.display="block";
@@ -105,5 +108,5 @@ function boot(){
  const top=document.querySelector(".top-right");if(top){const x=document.createElement("button");x.textContent="🌍 Mappe";x.title="Seleziona "+REGIONS.map(r=>r.name.split(" · ")[0]).join(", ");x.onclick=show;top.prepend(x);}
 }
 if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",boot);else boot();
-window.CENTURION_MAPPE5={REGIONS,open:show,trasla};
+window.CENTURION_MAPPE5={REGIONS,open:show,openFree:()=>show(true),trasla};
 })();

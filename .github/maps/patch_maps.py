@@ -116,3 +116,23 @@ replace_exact("js/volo.js",
 replace_exact("js/mondo3d.js",
     "const SEG = window.innerWidth < 900 ? 32 : 48;",
     "const SEG = sc.mappa5 ? (window.innerWidth < 900 ? 72 : 112) : (window.innerWidth < 900 ? 32 : 48);")
+
+# Wire the existing free-flight-only map picker to the two menus.
+def wire_freeflight_map_picker(root):
+    path = root / 'js/volo.js'
+    text = path.read_text(encoding='utf-8')
+    rules = (
+        ('<button class="vl-sec" id="vl-indietro">', '<button class="vl-sec" id="vl-map-start">Cambia mappa</button><button class="vl-sec" id="vl-indietro">'),
+        ('carico(); m.querySelector("#vl-indietro").onclick', 'carico(); m.querySelector("#vl-map-start").onclick = () => window.CENTURION_MAPPE5.openFree(); m.querySelector("#vl-indietro").onclick'),
+        ('<button class="vl-sec" id="vl-menu-i">', '${S.lezione ? "" : \'<button class="vl-sec" id="vl-map-pause">Cambia mappa</button>\'}<button class="vl-sec" id="vl-menu-i">'),
+        ('m.querySelector("#vl-menu-i").onclick =', 'const mapPause = m.querySelector("#vl-map-pause"); if (mapPause) mapPause.onclick = () => window.CENTURION_MAPPE5.openFree(); m.querySelector("#vl-menu-i").onclick ='),
+    )
+    if all(new in text for old,new in rules):
+        return
+    for old, new in rules:
+        if text.count(old) != 1:
+            raise RuntimeError('Free Flight map button anchor mismatch: ' + old)
+        text = text.replace(old, new, 1)
+    path.write_text(text, encoding='utf-8')
+
+wire_freeflight_map_picker(root)
