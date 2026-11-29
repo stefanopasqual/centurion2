@@ -51,16 +51,16 @@ function run(hz,seconds){
 }
 out.convergence=[];
 let prev=null;
-for(const hz of [60,120,240,480]){
+for(const hz of [30,60,120,240]){
   const s=run(hz,T);
   const ew=Math.hypot(...s.w.map((v,i)=>v-ref[4+i])),eq=qdist(s.q,ref.slice(0,4));
   const row={hz,omegaErrRadS:ew,quatErr:eq};
   if(prev){row.orderOmega=Math.log2(prev.ew/ew);row.orderQuat=Math.log2(prev.eq/eq);
-    assert.ok(row.orderOmega>1.9&&row.orderOmega<2.1,'omega order '+row.orderOmega);
-    assert.ok(row.orderQuat>1.9&&row.orderQuat<2.1,'attitude order '+row.orderQuat);}
+    assert.ok(row.orderOmega>3.8&&row.orderOmega<4.2,'omega order '+row.orderOmega);
+    assert.ok(row.orderQuat>3.8&&row.orderQuat<4.2,'attitude order '+row.orderQuat);}
   out.convergence.push(row);prev={ew,eq};
 }
-assert.ok(out.convergence[1].omegaErrRadS<1e-4,'120 Hz omega error after 10 s');
+assert.ok(out.convergence[2].omegaErrRadS<1e-8,'120 Hz omega error after 10 s');
 const E=w=>{const h=Iw(w);return .5*(w[0]*h[0]+w[1]*h[1]+w[2]*h[2]);};
 {
   const s={r:[0,0,0],v:[0,0,0],q:[0,0,0,1],w:w0.slice()};
@@ -74,13 +74,11 @@ const E=w=>{const h=Iw(w);return .5*(w[0]*h[0]+w[1]*h[1]+w[2]*h[2]);};
     dE600=Math.max(dE600,e);dH600=Math.max(dH600,h);
   }
   Object.assign(out,{energyDrift30s:dE30,momentumDrift30s:dH30,energyDrift600s:dE600,momentumDrift600s:dH600});
-  // Measured 29/11/2026: E 8.4e-6, H 8.5e-5 at 30 s (bounded, ~same at 600 s).
-  // These guards catch regressions only. The design target proposed in the
-  // Hyperrealism report (<1e-6 relative over 30 s) is NOT met by the current
-  // 2nd-order integrator: tracked as open anomaly S1-A1.
+  // Design target from the Hyperrealism report: < 1e-6 relative over 30 s at 120 Hz.
+  // Closed 29/11/2026 by the RK4 rotational integrator (was 8.4e-6 / 8.5e-5 with midpoint).
   out.designTarget30s=1e-6;out.designTargetMet=dE30<1e-6&&dH30<1e-6;
-  assert.ok(dE30<2e-5&&dH30<2e-4,'30 s invariant drift regression guard');
-  assert.ok(dE600<1e-4&&dH600<2e-4,'600 s invariant drift at 120 Hz');
+  assert.ok(out.designTargetMet,'30 s invariant drift design target 1e-6');
+  assert.ok(dE600<1e-6&&dH600<1e-6,'600 s invariant drift');
   assert.ok(Math.abs(Math.hypot(...s.q)-1)<1e-12,'unit quaternion');
 }
 // ---- 3. ISA against U.S. Standard Atmosphere 1976 (geopotential altitude)
@@ -105,4 +103,4 @@ const E=w=>{const h=Iw(w);return .5*(w[0]*h[0]+w[1]*h[1]+w[2]*h[2]);};
   assert.ok(Math.abs(a.isa(0).soundSpeed-340.29)<.01,'sea-level speed of sound');
 }
 console.log('S1_VERIFICATION '+JSON.stringify(out));
-console.log('PASS S1 verification: analytic gravity, 2nd-order convergence, invariant regression guard, ISA 0-30 km'+(out.designTargetMet?'':' | OPEN S1-A1: invariant drift above 1e-6 design target'));
+console.log('PASS S1 verification: analytic gravity, 4th-order rotational convergence, invariant drift < 1e-6, ISA 0-30 km');
