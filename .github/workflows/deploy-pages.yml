@@ -440,6 +440,7 @@ jobs:
           node --check extracted/site/js/soccorso.js
           node .github/pilot/test_pilot.cjs extracted/site
           node .github/pilot/test_hangar.cjs extracted/site
+          node .github/pilot/test_visual_qa.cjs extracted/site
       - name: Integrate and verify radar game mechanics
         run: |
           python3 .github/radar/patch_radar.py extracted/site
@@ -477,8 +478,8 @@ jobs:
           if [ -n "$big" ]; then
             npm install --no-save --no-audit --no-fund @gltf-transform/cli@4
             for f in $big; do
-              if [ "$f" = "extracted/site/assets/pilota.glb" ]; then
-                echo "Skipping texture conversion for the pilot (no embedded textures)"
+              if [ "$f" = "extracted/site/assets/pilota.glb" ] || [ "$f" = "extracted/site/assets/pilota-hangar-v2.glb" ]; then
+                echo "Pilot avatar assets are finalized separately"
                 continue
               fi
               case "$f" in
@@ -494,6 +495,9 @@ jobs:
           if [ -n "$still" ]; then
             echo "::error::Files above the 25 MiB limit:"; ls -l $still; exit 1
           fi
+      - name: Finalize cosmetic pilot assets and refresh asset manifest
+        run: |
+          python3 .github/pilot/finish_visual.py extracted/site
       - name: Version the offline cache from the cache-first files
         shell: bash
         run: |
