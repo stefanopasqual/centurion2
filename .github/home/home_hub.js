@@ -110,6 +110,15 @@
     ].join('');
     app.appendChild(panel);
     q('#centurion-trainer-actions').appendChild(links);
+    const historical = document.createElement('button');
+    historical.type = 'button';
+    historical.className = 'link-btn';
+    historical.id = 'btn-historical-operations';
+    historical.textContent = 'HISTORICAL OPERATIONS · 3D';
+    historical.addEventListener('click', () => {
+      if (!window.CENTURION_ACCESSO || window.CENTURION_ACCESSO.livello === 1) location.assign('historical-operations/index.html');
+    });
+    links.appendChild(historical);
     const net = q('#centurion-trainer-network');
     net.appendChild(modes);
     net.appendChild(multi);
