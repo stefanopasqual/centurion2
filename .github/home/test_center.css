@@ -1,0 +1,27 @@
+/* Test Center shares home card sizing; no changes to existing flight or hangar handlers. */
+#splash .splash-roles .tc-home-card{display:flex!important;flex-direction:column;align-items:center;justify-content:flex-start;gap:6px;min-width:0;min-height:0;margin:0;padding:22px 16px;text-align:center;background:var(--panel2);color:var(--txt);border:2px solid var(--line);border-radius:14px;font:400 14px system-ui;cursor:pointer;transition:.15s}
+#splash .splash-roles .tc-home-card b{font-size:18px}
+#splash .splash-roles .tc-home-card small{color:var(--muted)}
+#splash .splash-roles .tc-home-card:hover,#splash .splash-roles .tc-home-card:focus-visible{border-color:#91c7e9}
+#splash .splash-roles #tc-hangar-home .big{font-size:48px;line-height:1}
+html[data-accesso="L2"] #centurion-test-center-home,html[data-accesso="L3"] #centurion-test-center-home{display:none!important}
+#centurion-test-center{box-sizing:border-box;width:min(920px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow:auto;overscroll-behavior:contain;background:#101d2a;color:#edf5fc;border:1px solid #567b99;border-radius:16px;padding:24px;font:15px/1.5 system-ui,sans-serif;box-shadow:0 14px 60px #000b}
+#centurion-test-center::backdrop{background:#020811c9}
+#centurion-test-center .tc-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+#centurion-test-center h2{margin:0;font-size:clamp(20px,4vw,32px);line-height:1.2}
+#centurion-test-center .tc-kicker{font-size:11px;letter-spacing:.12em;color:#a7cce5;margin:0 0 6px}
+#centurion-test-center h3{font-size:18px;margin:20px 0 10px}
+#centurion-test-center p{color:#b9cddd}
+#centurion-test-center .tc-status{padding:12px;border:1px solid #b98f48;border-radius:9px;color:#f5d796;background:#29251f}
+#centurion-test-center .tc-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+#centurion-test-center .tc-stat{padding:12px;border:1px solid #375268;border-radius:10px;display:grid;gap:4px;background:#162737;overflow-wrap:anywhere}
+#centurion-test-center .tc-stat span,#centurion-test-center .tc-stat small{font-size:12px;color:#b9cddd}
+#centurion-test-center .tc-stat strong{font-size:21px;font-variant-numeric:tabular-nums}
+#centurion-test-center .tc-table{overflow:auto}
+#centurion-test-center table{width:100%;border-collapse:collapse;text-align:left}
+#centurion-test-center td,#centurion-test-center th{padding:9px;border-bottom:1px solid #375268;vertical-align:top}
+#centurion-test-center button,#centurion-test-center a{min-height:44px;padding:10px 12px;color:#ebf6ff;background:#19364c;border:1px solid #7196b4;border-radius:8px;box-sizing:border-box;font:inherit;cursor:pointer}
+#centurion-test-center .tc-links{display:grid;gap:8px}
+#centurion-test-center a{display:block;text-decoration:none}
+#centurion-test-center button:focus-visible,#centurion-test-center a:focus-visible{outline:2px solid #a8d6ff;outline-offset:3px}
+@media(max-width:700px){#splash .splash-roles .tc-home-card{min-height:115px;padding:10px 8px;font-size:13px}#splash .splash-roles .tc-home-card b{font-size:15px}#centurion-test-center{padding:15px}#centurion-test-center .tc-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}#centurion-test-center td,#centurion-test-center th{font-size:13px;padding:7px}}
