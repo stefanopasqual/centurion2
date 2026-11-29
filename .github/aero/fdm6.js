@@ -95,20 +95,30 @@
       isa:AERO.isa(state.r[1])
     };
   }
+  function qDot(q,w){
+    // dq/dt = 0.5 q (x) [w,0], body angular rate, Hamilton [x,y,z,w].
+    return [.5*(q[3]*w[0]+q[1]*w[2]-q[2]*w[1]),.5*(q[3]*w[1]+q[2]*w[0]-q[0]*w[2]),
+      .5*(q[3]*w[2]+q[0]*w[1]-q[1]*w[0]),-.5*(q[0]*w[0]+q[1]*w[1]+q[2]*w[2])];
+  }
   function integrate(s,dt,forceWorld,moment,I,mass){
     const accel=add(scale(forceWorld,1/mass),[0,-g,0]);
-    const wOld=s.w.slice();
-    // Midpoint angular-rate update improves integration of inertial coupling.
-    const aw0=angularAccel(I,s.w,moment);
-    const wMid=add(s.w,scale(aw0,dt*.5));
-    const awMid=angularAccel(I,wMid,moment);
-    const wNew=add(s.w,scale(awMid,dt));
+    // Rotation: classical RK4 on coupled (q, omega) with loads held over the step
+    // (4th order for the rigid-body kinematics; closes verification anomaly S1-A1).
+    const q0=s.q,w0=s.w;
+    const stage=(q,w,k,h)=>[q.map((v,i)=>v+h*k[0][i]),add(w,scale(k[1],h))];
+    const f=(q,w)=>[qDot(q,w),angularAccel(I,w,moment)];
+    const k1=f(q0,w0);
+    const [q2,w2]=stage(q0,w0,k1,dt/2),k2=f(q2,w2);
+    const [q3,w3]=stage(q0,w0,k2,dt/2),k3=f(q3,w3);
+    const [q4,w4]=stage(q0,w0,k3,dt),k4=f(q4,w4);
+    const comb=(a,i)=>a+dt/6*(k1[0][i]+2*k2[0][i]+2*k3[0][i]+k4[0][i]);
+    const wNew=add(w0,scale(add(add(k1[1],scale(add(k2[1],k3[1]),2)),k4[1]),dt/6));
     // Physical angular rate can become large in departure, but must remain finite.
     const omegaCap=9;
     const magW=mag(wNew);
     s.w=magW>omegaCap?scale(wNew,omegaCap/magW):wNew;
-    const wAvg=scale(add(wOld,s.w),.5);
-    s.q=advanceQ(s.q,wAvg,dt);
+    s.q=qNorm(q0.map(comb));
+    // Translation: exact for the constant acceleration held over the step.
     const oldV=s.v.slice();
     s.v=add(s.v,scale(accel,dt));
     s.r=add(s.r,scale(add(oldV,s.v),.5*dt));
@@ -265,5 +275,5 @@
   }
   return Object.freeze({version:'6dof-v1',create,step,stepFixed,stepRotor,
     inertia,angularAccel,rotate,inverse,qMult,qNorm,advanceQ,atmosphere,
-    cross,dot});
+    integrate,cross,dot});
 });
