@@ -20,6 +20,22 @@ const fs=require('node:fs');
   }
   await page.setViewportSize({width:390,height:844});await page.locator('button[data-id="M01"]').click();await page.waitForFunction(()=>document.body.dataset.ready==='true',null,{timeout:120000});
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),true);
-  assert.deepEqual(errors,[]);console.log('Ten scenes loaded; mobile layout passed.');
+  await page.goto('http://127.0.0.1:8080/f104a-study.html',{waitUntil:'load',timeout:120000});
+  await page.waitForFunction(()=>['true','error'].includes(document.body.dataset.ready),null,{timeout:30000});
+  assert.equal(await page.locator('body').getAttribute('data-ready'),'true',await page.locator('#status').innerText());
+  assert.equal(await page.locator('#view canvas').count(),1);
+  for(const size of [{width:390,height:844},{width:1280,height:900}]){
+   await page.setViewportSize(size);
+   for(const id of ['front','side','top','rear']) await page.locator('#'+id).click();
+   await page.locator('#light').click();
+   assert.equal(await page.locator('#light').getAttribute('aria-pressed'),'true');
+   await page.locator('#light').click();
+   assert.equal(await page.locator('#light').getAttribute('aria-pressed'),'false');
+   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),true);
+   await page.locator('#front').click();
+   await page.locator('#view').screenshot({path:'pbr-screenshots/F104A-'+size.width+'.png',timeout:30000});
+  }
+  assert.equal(await page.locator('a[href="../ef2000/viewer.html"]').count(),1);
+  assert.deepEqual(errors,[]);console.log('Ten scenes and F-104A visual study; desktop/mobile checks passed.');
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});
