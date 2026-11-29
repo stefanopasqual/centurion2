@@ -86,8 +86,8 @@ jobs:
           trap - EXIT
           if [ -z "$SITE_PASSWORD" ]; then
             cp historical-operations/release-access.js /tmp/centurion-visual/
-            python3 -c 'from pathlib import Path; root=Path("/tmp/centurion-visual"); pages=["index.html","scene3d.html","pbr.html"]; [(root/p).write_text((root/p).read_text(encoding="utf-8").replace("<head>","<head><script src=\"release-access.js\"></script>",1),encoding="utf-8") for p in pages]'
-            for page in index.html scene3d.html pbr.html; do grep -q 'src="release-access.js"' "/tmp/centurion-visual/$page"; done
+            python3 -c 'from pathlib import Path; root=Path("/tmp/centurion-visual"); pages=["index.html","scene3d.html","pbr.html","ocean-preview.html","altitude-datums.html","night-cinematic-preview.html"]; [(root/p).write_text((root/p).read_text(encoding="utf-8").replace("<head>","<head><script src=\"release-access.js\"></script>",1),encoding="utf-8") for p in pages]'
+            for page in index.html scene3d.html pbr.html ocean-preview.html altitude-datums.html night-cinematic-preview.html; do grep -q 'src="release-access.js"' "/tmp/centurion-visual/$page"; done
           fi
           test ! -e extracted/site/historical-operations
           mv /tmp/centurion-visual extracted/site/historical-operations
