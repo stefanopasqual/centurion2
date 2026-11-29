@@ -59,8 +59,14 @@
       return {temp,rho:RHO0*Math.pow(temp/288.15,4.2558797),
         soundSpeed:Math.sqrt(1.4*287.05*temp)};
     }
-    const temp=216.65;
-    return {temp,rho:.363918*Math.exp(-(alt-11000)/6341.62),
+    if(alt<=20000){
+      const temp=216.65;
+      return {temp,rho:.363918*Math.exp(-(alt-11000)/6341.62),
+        soundSpeed:Math.sqrt(1.4*287.05*temp)};
+    }
+    // U.S. Standard Atmosphere 1976, 20-32 km geopotential: lapse +1 K/km.
+    const temp=216.65+.001*(alt-20000);
+    return {temp,rho:.0880348*Math.pow(temp/216.65,-35.1632),
       soundSpeed:Math.sqrt(1.4*287.05*temp)};
   }
   function coefficients(spec,state){

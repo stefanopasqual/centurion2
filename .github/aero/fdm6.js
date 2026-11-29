@@ -265,5 +265,5 @@
   }
   return Object.freeze({version:'6dof-v1',create,step,stepFixed,stepRotor,
     inertia,angularAccel,rotate,inverse,qMult,qNorm,advanceQ,atmosphere,
-    cross,dot});
+    integrate,cross,dot});
 });
