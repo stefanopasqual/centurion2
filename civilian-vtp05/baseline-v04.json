@@ -1,0 +1,12 @@
+{
+  "g": 9.80665,
+  "rho": 1.225,
+  "S": 17.95,
+  "m0": 469,
+  "E": 33.5,
+  "Vbest": 25,
+  "CL0": 0.6690360942115463,
+  "CD0": 0.00998561334644099,
+  "k": 0.022308771176116876,
+  "source": "ASK21 manual p40 (469kg and polar); Grenchen school checklist (90km/h, 33.5); assumed sea-level constant density"
+}

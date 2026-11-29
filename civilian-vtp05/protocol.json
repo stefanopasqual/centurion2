@@ -1,0 +1,10 @@
+{
+  "scope": "Civil-only isolated ASK21 point-mass translational lab; not training or flight planning",
+  "source": "https://github.com/MrChillStorm/ASK21/blob/main/fdm/polar_fm.csv",
+  "sourceGitBlob": "9fb43e584fc4412a54ae533bd8b42e7d381ee24c",
+  "sourceNotes": "Third-party digitization of English flight manual, not raw measurements. No independent accuracy assessment. Reconstructed LF copy; CRLF canonical source restored for blob verification.",
+  "calibration": "470 kg only, even zero-based row indices and final endpoint; other 470 rows and all 570 rows withheld from fit. PCHIP CD(CL), no extrapolation; no fit using 570 data.",
+  "assessment": "All evaluable held-out points: absolute error <= max(0.05 m/s, 5% reference); RMS <= 0.08 m/s per group. Missing domain points remain unevaluated and prevent full PASS. No claim of blind test; thresholds fixed for this run, not regulator criteria. Older 469/563 kg reference extrema are known from v0.4 and reported as diagnostic only, never used in fit.",
+  "numeric": {"tracePositionM": 0.005, "traceVelocityMps": 0.001, "energyResidualRelative": 0.000001, "maxEnergyIncreaseJ": 0.000001, "windPositionM": 0.00001, "convergenceFactorMinimum": 3.5},
+  "assumptions": "Sea-level constant density 1.225 kg/m3, constant gravity 9.80665, wing area 17.95 m2, steady glide speeds treated as TAS at reference density. No attitude, stalling, ground contact, flight controls or production integration. Source conditions and speed convention not fully matched."
+}
