@@ -498,6 +498,11 @@ jobs:
       - name: Finalize cosmetic pilot assets and refresh asset manifest
         run: |
           python3 .github/pilot/finish_visual.py extracted/site
+      - name: Test Free Flight map selector
+        run: |
+          node --check extracted/site/js/maps5.js
+          node --check extracted/site/js/volo.js
+          node .github/maps/test_freeflight_picker.cjs extracted/site
       - name: Version the offline cache from the cache-first files
         shell: bash
         run: |
