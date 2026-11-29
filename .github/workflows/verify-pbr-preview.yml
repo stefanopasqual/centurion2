@@ -1,0 +1,48 @@
+name: Build and test PBR visual preview
+on:
+  push:
+    branches: ['feature/historical-operations-collection']
+    paths:
+      - 'historical-operations/**'
+      - '.github/workflows/verify-pbr-preview.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Source and decision checks
+        run: |
+          python3 -m py_compile historical-operations/build_pbr.py
+          node --check historical-operations/pbr.mjs
+          node --check historical-operations/campaign-ui.js
+          node historical-operations/test-core.cjs
+      - name: Assemble licensed assets
+        run: |
+          python3 historical-operations/build_pbr.py --out /tmp/centurion-visual --quality 2k
+          npm install --prefix /tmp/centurion-visual --no-save --ignore-scripts three@0.180.0
+          mkdir -p /tmp/centurion-visual/vendor
+          mv /tmp/centurion-visual/node_modules/three /tmp/centurion-visual/vendor/three
+          rm -rf /tmp/centurion-visual/node_modules
+      - name: Test ten scenes in Chrome
+        run: |
+          npm install --prefix historical-operations --no-save --ignore-scripts playwright@1.56.1
+          python3 -m http.server 8080 --bind 127.0.0.1 --directory /tmp/centurion-visual >/tmp/centurion-server.log 2>&1 &
+          node historical-operations/test-pbr.cjs
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: historical-operations-pbr-preview
+          path: /tmp/centurion-visual/
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pbr-screenshots
+          path: pbr-screenshots/
+          if-no-files-found: ignore
