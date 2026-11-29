@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ocean study | Centurion 2</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0b1720;color:#e6edf2;font:15px/1.5 system-ui,sans-serif}main{max-width:1100px;margin:auto;padding:24px}h1{font-size:clamp(24px,4vw,36px);margin:0 0 4px}p{color:#a9bbc7;margin:0 0 16px}.eyebrow{font-size:11px;letter-spacing:2px;color:#93bcca;font-weight:700}canvas{display:block;width:100%;height:clamp(240px,52vw,530px);background:#466d7d;border-radius:12px}.controls{display:flex;flex-wrap:wrap;gap:16px 24px;margin:18px 0;align-items:center}label{display:flex;flex:1;min-width:170px;flex-direction:column;gap:6px}input{width:100%;accent-color:#9bd5df}button{background:#203746;color:inherit;border:1px solid #476272;padding:10px 16px;border-radius:8px;cursor:pointer}button:focus-visible,input:focus-visible{outline:2px solid #fff;outline-offset:4px}.note{font-size:13px;border-top:1px solid #2c414e;padding-top:12px}
+</style>
+</head>
+<body><main>
+<p class="eyebrow">CENTURION 2 / VISUAL STUDY</p><h1>Mare e atmosfera</h1><p>Anteprima procedurale indipendente. Controlli puramente estetici.</p>
+<canvas id="ocean" role="img" aria-label="Panorama stilizzato di un mare animato con foschia all'orizzonte"></canvas>
+<div class="controls"><label>Increspatura <input id="rough" type="range" min="0" max="100" value="55"></label><label>Foschia <input id="haze" type="range" min="0" max="100" value="35"></label><button id="pause" type="button" aria-pressed="false">Pausa</button></div>
+<p class="note">Studio di rendering in prospettiva, non modello di onde, geodesia, altimetria o propagazione elettromagnetica. Nessuna interfaccia con il motore di volo.</p>
+</main><script>
+const canvas=document.querySelector('#ocean'), ctx=canvas.getContext('2d');
+const rough=document.querySelector('#rough'), haze=document.querySelector('#haze'), button=document.querySelector('#pause');
+let t=0, last=null, paused=matchMedia('(prefers-reduced-motion: reduce)').matches, raf=0;
+function render(){
+  const w=canvas.width,h=canvas.height,y0=h*.43,r=+rough.value/100,f=+haze.value/100;
+  let g=ctx.createLinearGradient(0,0,0,y0);g.addColorStop(0,'#253e54');g.addColorStop(.75,'#8ca3ae');g.addColorStop(1,'#c0cbd0');ctx.fillStyle=g;ctx.fillRect(0,0,w,y0+1);
+  g=ctx.createRadialGradient(w*.72,y0*.46,0,w*.72,y0*.46,w*.37);g.addColorStop(0,'rgba(255,237,200,.28)');g.addColorStop(1,'rgba(255,237,200,0)');ctx.fillStyle=g;ctx.fillRect(0,0,w,y0);
+  g=ctx.createLinearGradient(0,y0,0,h);g.addColorStop(0,'#7a9aa8');g.addColorStop(.23,'#365f73');g.addColorStop(1,'#102c3b');ctx.fillStyle=g;ctx.fillRect(0,y0,w,h-y0);
+  ctx.save();ctx.beginPath();ctx.rect(0,y0,w,h-y0);ctx.clip();
+  for(let i=1;i<=105;i++){
+    const p=i/105, depth=p*p, y=y0+depth*(h-y0), step= Math.max(3,w/155), amp=(.3+depth*8)*(h/530)*r;
+    ctx.beginPath();
+    for(let x=0;x<=w+step;x+=step){const u=x/w;const z=y+amp*(Math.sin(u*(130-90*depth)+i*.55+t*(.6+depth))+ .46*Math.sin(u*57-i*.72-t*.72)); if(x===0)ctx.moveTo(x,z);else ctx.lineTo(x,z);}
+    const shimmer=.5+.5*Math.sin(i*2.399+t*.37);ctx.strokeStyle=i%3===0?`rgba(183,221,230,${(.09+shimmer*.19)*(.65+.35*depth)})`:`rgba(7,27,39,${.08+shimmer*.17})`;ctx.lineWidth=.55+depth*1.6;ctx.stroke();
+  }
+  ctx.restore();g=ctx.createLinearGradient(0,y0-h*.12,0,y0+h*.2);g.addColorStop(0,'rgba(194,209,216,0)');g.addColorStop(.375,`rgba(194,209,216,${f*.8})`);g.addColorStop(1,'rgba(194,209,216,0)');ctx.fillStyle=g;ctx.fillRect(0,y0-h*.12,w,h*.32);
+}
+function resize(){const scale=Math.min(devicePixelRatio||1,1.75);canvas.width=Math.max(1,Math.round(canvas.clientWidth*scale));canvas.height=Math.max(1,Math.round(canvas.clientHeight*scale));render()}
+function frame(now){raf=0;if(paused)return;if(last!==null)t+=Math.min(.05,(now-last)/1000);last=now;render();raf=requestAnimationFrame(frame)}
+function sync(){button.textContent=paused?'Riprendi':'Pausa';button.setAttribute('aria-pressed',String(paused));if(raf)cancelAnimationFrame(raf);raf=0;last=null;if(!paused)raf=requestAnimationFrame(frame)}
+button.addEventListener('click',()=>{paused=!paused;sync()});rough.addEventListener('input',render);haze.addEventListener('input',render);new ResizeObserver(resize).observe(canvas);resize();sync();
+</script></body></html>
