@@ -1,0 +1,29 @@
+name: Verify Test Center navigation
+on:
+  pull_request:
+    paths:
+      - '.github/home/**'
+      - '.github/workflows/verify-test-center.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test-center:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check Test Center
+        run: |
+          node --check .github/home/test_center.js
+          node --test .github/home/test_center.test.cjs
+          python3 -m py_compile .github/home/patch_home.py
+      - name: Verify real website staging
+        run: |
+          unzip -q CENTURION2_GITHUB_MOBILE.zip -d extracted
+          python3 .github/home/patch_home.py extracted/site
+          python3 .github/home/patch_home.py extracted/site
+          test -s extracted/site/js/test_center.js
+          test -s extracted/site/css/test_center.css
+          test "$(grep -c 'src="js/test_center.js"' extracted/site/index.html)" = 1
+          test "$(grep -c 'href="css/test_center.css"' extracted/site/index.html)" = 1
