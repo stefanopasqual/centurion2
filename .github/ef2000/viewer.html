@@ -40,6 +40,7 @@ import {verniceTyphoon} from './livrea51.js';
 import {applyLivreaCompleta,haLivrea,LIVREA_CENTURION} from './livrea_centurion.js';
 import {scanAirbus,consolidateAirbus,activateAirbus,archiveImportedAirbus,makeAirbusArchive,downloadArchive,canonicalAirbusId} from './airbus_local.js';
 const MODELS=[
+{id:'f104',name:'Lockheed F-104 Starfighter · USAF',tag:'F-104',url:'https://sketchfab.com/3d-models/f-104-starfighter-96e60f2f463b4b1c8822079f1b2e21eb',localPreview:true,info:'Modello storico da esposizione · cockpit 3D · livrea USAF originale · variante non confermata'},
 {id:'f22',name:'Lockheed Martin F-22 Raptor',tag:'F-22',url:'https://sketchfab.com/3d-models/f22-raptor-ec44bd6cffa649b4927799a7b19c703b'},
 {id:'j20',name:'Chengdu J-20 Mighty Dragon · anteprima',tag:'J-20 · PREVIEW',url:'https://sketchfab.com/models/34d985c35ff84e56a3175996406928a0/embed',info:'Anteprima esterna CSIS · GLB locale da acquisire con licenza; non abilitato al volo'},
 {id:'f16',name:'General Dynamics F-16C Fighting Falcon',tag:'F-16C',url:'https://sketchfab.com/3d-models/f-16-fighting-falcon-fighter-jet-free-f0b00989e5634764848ef2c235c64db5',info:'F-16 dettagliato · livrea e abitacolo originali · carrello retratto'},
@@ -68,7 +69,7 @@ const MODELS=[
 {id:'uav-fixed',name:'UAV da ricognizione ad ala fissa',tag:'UAV · FIXED',url:'',drone:'fixed',summary:'Ricognitore originale non armato, ali rastremate, ottica orientabile ed elica animata.'},
 {id:'uav-quad',name:'Drone quadricottero ISR',tag:'UAV · QUAD',url:'',drone:'quad',summary:'Multirotore originale non armato con quattro rotori, carrello ed ottica stabilizzata.'},
 {id:'geran2',name:'Geran-2 (Shahed-136)',tag:'GERAN-2',url:'https://sketchfab.com/3d-models/geranium-2-8f12f601efe44a73b47e30a7077cf249',info:'Drone delle missioni M12–M15 (Donbass e Zaporižžja) · apertura alare 2,5 m, lunghezza 3,5 m'}];
-const CREDITI={j20:'CSIS / Sketchfab · anteprima incorporata; GLB da acquisire con licenza','uh60m-wtiger':'Yi Tsung Lee (WTigerTw) / Sketchfab · CC BY 4.0 · materiale convertito per il web','orion-e':'flightclubua / Sketchfab · CC BY 4.0 · texture ridotte','pj-operator':'Operatore: DanlyVostok · Mk18: notcplkerry · M18: k4rmax · visore: karmy2k · PRC-152: r4m · IFAK: yronthal · Sketchfab, CC BY 4.0 · adattati per CENTURION2','f16-rebuilt':'bohmerang / Sketchfab · CC BY-NC-SA 4.0 · adattato per CENTURION2','a10-centurion':'bohmerang / Sketchfab · CC BY-NC-SA 4.0 · adattato per CENTURION2','mc130j-centurion':'KOG_THORNS / Sketchfab · CC BY 4.0 · C-130J adattato, variante approssimativa','c130j-hercules':'KOG_THORNS / Sketchfab · CC BY 4.0','mh6-centurion':'Muhamad Mirza Arrafi / Sketchfab · CC BY 4.0 · adattamento da modello low-poly','ah6-centurion':'Muhamad Mirza Arrafi / Sketchfab · CC BY 4.0 · adattamento da modello low-poly','uh60-pack':'Modello adattato per CENTURION2','mq9-centurion':'IProZenoN / Sketchfab · CC BY 4.0 · versione ottimizzata adattata','hermes900-centurion':'Modello realizzato per CENTURION2',f14:'bohmerang / Sketchfab · CC BY-NC-SA 4.0 · carrello esteso rimosso, texture ridotte',pilota:'Modello fornito per CENTURION2 · materiali ricostruiti e geometria adattata','uh60-centurion':'Muhamad Mirza Arrafi / Sketchfab · CC BY 4.0 · geometria originale adattata da CENTURION2',uh60:'Michał Flodrowski (WR5) · Sketchfab · anteprima incorporata','f16-studiolab':'Studio Lab · Sketchfab · anteprima incorporata, nessuna licenza di redistribuzione verificata',f16:'bohmerang / Sketchfab · CC BY-NC-SA 4.0 · adattato per CENTURION2',f22:'sxnneh / Sketchfab — Sketchfab Standard',ea18:'Rhine_Lab_Muelsyse / Sketchfab — CC BY 4.0',geran2:'Karosio / Sketchfab — CC BY-NC-SA 4.0'};
+const CREDITI={f104:'Mikhail Zelenov / Sketchfab · CC BY 4.0 · sorgente originale; copia locale 2K con texture ridotte',j20:'CSIS / Sketchfab · anteprima incorporata; GLB da acquisire con licenza','uh60m-wtiger':'Yi Tsung Lee (WTigerTw) / Sketchfab · CC BY 4.0 · materiale convertito per il web','orion-e':'flightclubua / Sketchfab · CC BY 4.0 · texture ridotte','pj-operator':'Operatore: DanlyVostok · Mk18: notcplkerry · M18: k4rmax · visore: karmy2k · PRC-152: r4m · IFAK: yronthal · Sketchfab, CC BY 4.0 · adattati per CENTURION2','f16-rebuilt':'bohmerang / Sketchfab · CC BY-NC-SA 4.0 · adattato per CENTURION2','a10-centurion':'bohmerang / Sketchfab · CC BY-NC-SA 4.0 · adattato per CENTURION2','mc130j-centurion':'KOG_THORNS / Sketchfab · CC BY 4.0 · C-130J adattato, variante approssimativa','c130j-hercules':'KOG_THORNS / Sketchfab · CC BY 4.0','mh6-centurion':'Muhamad Mirza Arrafi / Sketchfab · CC BY 4.0 · adattamento da modello low-poly','ah6-centurion':'Muhamad Mirza Arrafi / Sketchfab · CC BY 4.0 · adattamento da modello low-poly','uh60-pack':'Modello adattato per CENTURION2','mq9-centurion':'IProZenoN / Sketchfab · CC BY 4.0 · versione ottimizzata adattata','hermes900-centurion':'Modello realizzato per CENTURION2',f14:'bohmerang / Sketchfab · CC BY-NC-SA 4.0 · carrello esteso rimosso, texture ridotte',pilota:'Modello fornito per CENTURION2 · materiali ricostruiti e geometria adattata','uh60-centurion':'Muhamad Mirza Arrafi / Sketchfab · CC BY 4.0 · geometria originale adattata da CENTURION2',uh60:'Michał Flodrowski (WR5) · Sketchfab · anteprima incorporata','f16-studiolab':'Studio Lab · Sketchfab · anteprima incorporata, nessuna licenza di redistribuzione verificata',f16:'bohmerang / Sketchfab · CC BY-NC-SA 4.0 · adattato per CENTURION2',f22:'sxnneh / Sketchfab — Sketchfab Standard',ea18:'Rhine_Lab_Muelsyse / Sketchfab — CC BY 4.0',geran2:'Karosio / Sketchfab — CC BY-NC-SA 4.0'};
 const $=s=>document.querySelector(s),view=$('#view'),status=$('#status');
 const scene=new THREE.Scene();scene.background=new THREE.Color(0x0c1828);
 const camera=new THREE.PerspectiveCamera(40,1,0.05,2000);camera.position.set(16,10,18);
@@ -85,7 +86,7 @@ const loader=new GLTFLoader();let selected=MODELS[0],aircraft=null,token=0,anima
 const engineeringMaterial=new THREE.MeshBasicMaterial({color:0x75d8ff,wireframe:true});
 controls.autoRotateSpeed=0.7;
 function setDisplayMode(mode){
- if(!aircraft||!['standard','engineering','aerodynamic'].includes(mode)||(mode==='aerodynamic'&&(selected.persona||['pilota','weapons'].includes(selected.id))))mode='standard';
+ if(!aircraft||!['standard','engineering','aerodynamic'].includes(mode)||(mode==='aerodynamic'&&(selected.localPreview||selected.persona||['pilota','weapons'].includes(selected.id))))mode='standard';
  $('#display-mode').value=mode;
  scene.overrideMaterial=mode==='engineering'?engineeringMaterial:null;
  grid.visible=floor.visible=mode!=='engineering';
@@ -103,7 +104,7 @@ const LIVERY={
  global:(()=>{try{return localStorage.getItem('centurion2-livrea-global')!=='0';}catch(e){return true;}})(),  // attiva di default in hangar
  exc:(()=>{try{return new Set(JSON.parse(localStorage.getItem('centurion2-livrea-exc')||'[]'));}catch(e){return new Set();}})(),
  save(){try{localStorage.setItem('centurion2-livrea-global',this.global?'1':'0');localStorage.setItem('centurion2-livrea-exc',JSON.stringify([...this.exc]));}catch(e){}},
- attiva(id){return haLivrea(id)&&(this.global!==this.exc.has(id));}
+ attiva(id){return id!=='f104'&&haLivrea(id)&&(this.global!==this.exc.has(id));}
 };
 async function ensureDroneFactory(){
  if(window.CENTURION_REALISM?.drone)return window.CENTURION_REALISM;
@@ -155,11 +156,11 @@ function equipExtra(root,lista){root.updateMatrixWorld(true);
   new THREE.Matrix4().copy(osso.matrixWorld).invert().multiply(root.matrixWorld).multiply(mesh.matrix).decompose(mesh.position,mesh.quaternion,mesh.scale);osso.add(mesh);}}
 function frame(obj){obj.updateMatrixWorld(true);const box=new THREE.Box3().setFromObject(obj);const dimensions=box.getSize(new THREE.Vector3());const largest=Math.max(dimensions.x,dimensions.y,dimensions.z);if(!largest||!Number.isFinite(largest))throw Error('Geometria non valida');obj.scale.multiplyScalar(16/largest);obj.updateMatrixWorld(true);box.setFromObject(obj);const c=box.getCenter(new THREE.Vector3());obj.position.sub(c);
  // pavimento e ombra sotto il modello (i velivoli «sospesi» poco sopra, le persone appoggiate), camera più vicina
- obj.updateMatrixWorld(true);const giu=new THREE.Box3().setFromObject(obj).min.y-(selected&&selected.persona?0.02:1.3);grid.position.y=giu;floor.position.y=giu+0.01;
+ obj.updateMatrixWorld(true);const giu=new THREE.Box3().setFromObject(obj).min.y-(selected&&(selected.persona||selected.localPreview)?0.02:1.3);grid.position.y=giu;floor.position.y=giu+0.01;
  obj.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=false;}});
  camera.position.set(11.5,6.2,14);controls.target.set(0,0,0);controls.update();
- $('#display-tools').hidden=false;$('#display-mode').options[2].disabled=!!selected.persona||['pilota','weapons'].includes(selected.id);setDisplayMode($('#display-mode').value);}
-function place(glb){clear();aircraft=glb.scene;if(selected.info)$('#hint').textContent=selected.info+(selected.id==='pilota'||selected.persona?'':' · mostrato ingrandito alla stessa scala dei jet');const gearDown=[];if(!selected.id.startsWith('a3'))aircraft.traverse(o=>{const n=(o.name||'').toLowerCase().replace(/[\s_.-]/g,'');if(/landingon|gearon|geardown|gearout|refuelon|landinglights|undercarriage(?!off|up)|wheel(?!off|up)|tire(?!off|up)|tyre(?!off|up)/.test(n))gearDown.push(o);});gearDown.forEach(o=>{if(o.parent)o.parent.remove(o);});aircraft.traverse(o=>{if(o.isSkinnedMesh)o.frustumCulled=false;});if(glb.equip)agganciaEquip(aircraft,glb.equip.filter(Boolean));if(selected.extra)equipExtra(aircraft,selected.extra);scene.add(aircraft);frame(aircraft);
+ $('#display-tools').hidden=false;$('#display-mode').options[2].disabled=!!selected.localPreview||!!selected.persona||['pilota','weapons'].includes(selected.id);setDisplayMode($('#display-mode').value);}
+function place(glb){clear();aircraft=glb.scene;if(selected.info)$('#hint').textContent=selected.info+(selected.id==='pilota'||selected.persona?'':' · mostrato ingrandito alla stessa scala dei jet');const gearDown=[];if(!selected.localPreview&&!selected.id.startsWith('a3'))aircraft.traverse(o=>{const n=(o.name||'').toLowerCase().replace(/[\s_.-]/g,'');if(/landingon|gearon|geardown|gearout|refuelon|landinglights|undercarriage(?!off|up)|wheel(?!off|up)|tire(?!off|up)|tyre(?!off|up)/.test(n))gearDown.push(o);});gearDown.forEach(o=>{if(o.parent)o.parent.remove(o);});aircraft.traverse(o=>{if(o.isSkinnedMesh)o.frustumCulled=false;});if(glb.equip)agganciaEquip(aircraft,glb.equip.filter(Boolean));if(selected.extra)equipExtra(aircraft,selected.extra);scene.add(aircraft);frame(aircraft);
  if(selected.animateGLB && glb.animations?.length){
    const mixer=new THREE.AnimationMixer(aircraft);
    glb.animations.forEach(clip=>mixer.clipAction(clip).play());
@@ -191,7 +192,7 @@ function place(glb){clear();aircraft=glb.scene;if(selected.info)$('#hint').textC
    $('#hint').textContent='Eurofighter Typhoon · vernice grigia senza insegne · texture originale con pannelli e scritte tecniche';
    note(n ? 'Eurofighter Typhoon · vernice grigia · carrello retratto' : 'Eurofighter originale · vernice non applicata');
   }catch(e){console.warn('Eurofighter vernice:',e);note('Eurofighter originale · vernice non applicata');}
- }else note(selected.drone?'GLB UAV importato · orbita e zoom attivi':(selected.id==='pilota'||selected.persona?'Personale 3D · orbita e zoom attivi':'Modello 3D originale · carrello retratto · orbita e zoom attivi'));
+ }else note(selected.localPreview?'Modello storico originale · carrello e livrea preservati · orbita e zoom attivi':selected.drone?'GLB UAV importato · orbita e zoom attivi':(selected.id==='pilota'||selected.persona?'Personale 3D · orbita e zoom attivi':'Modello 3D originale · carrello retratto · orbita e zoom attivi'));
  applyLivery();syncLiveryUI();}
 // Livrea CENTURION applicata al velivolo caricato (solo ala fissa, se attiva globalmente o per questo velivolo).
 function applyLivery(){
@@ -206,7 +207,7 @@ function applyLivery(){
 }
 function syncLiveryUI(){
  const g=$('#livery');if(g){g.classList.toggle('on',LIVERY.global);g.setAttribute('aria-pressed',LIVERY.global?'true':'false');g.textContent=(LIVERY.global?'◆':'◇')+' Livrea CENTURION';}
- const one=$('#livery-one');if(one){const ok=!!selected&&haLivrea(selected.id)&&!selected.embedOnly&&!selected.drone;one.hidden=!ok;if(ok){const on=LIVERY.attiva(selected.id);one.classList.toggle('on',on);one.textContent=on?'◆ Livrea: questo ON':'◇ Livrea: questo OFF';}}
+ const one=$('#livery-one');if(one){const ok=!!selected&&!selected.localPreview&&haLivrea(selected.id)&&!selected.embedOnly&&!selected.drone;one.hidden=!ok;if(ok){const on=LIVERY.attiva(selected.id);one.classList.toggle('on',on);one.textContent=on?'◆ Livrea: questo ON':'◇ Livrea: questo OFF';}}
 }
 function showDrone(m,created){
  if(!created?.g)throw Error('Geometria UAV mancante');
@@ -221,7 +222,7 @@ async function openModel(m){const id=++token;selected=m;$('#hint').textContent='
  $('#source').onclick=m.url?()=>window.open(m.url,'_blank','noopener,noreferrer'):null;document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active',b.dataset.id===m.id));note('Caricamento '+m.name+'…');try{let stored=null;
  try{stored=await readStored(m.id==='pilota'?'pilota-v2':m.id);}catch(err){console.warn('Archivio locale non accessibile',err);}
  if(id!==token)return;
- if(m.embedOnly){
+ if(m.embedOnly||(m.localPreview&&!stored)){
    clear();
    const match=m.url.match(/([0-9a-f]{32})(?:\/embed)?$/i);
    if(!match)throw Error('URL Sketchfab non valido');
@@ -234,7 +235,7 @@ async function openModel(m){const id=++token;selected=m;$('#hint').textContent='
    $('#view').appendChild(f);
    $('#floor').style.display='none';
    $('#hint').textContent=m.info||'Anteprima Sketchfab';
-   note('Anteprima Sketchfab · '+m.name+' · per il volo serve un modello GLB locale');
+   note(m.localPreview?'Anteprima Sketchfab · Importa GLB per visualizzare e salvare il file su questo dispositivo':'Anteprima Sketchfab · '+m.name+' · per il volo serve un modello GLB locale');
    return;
  }
  if(stored && m.id!=='typhoon'){
