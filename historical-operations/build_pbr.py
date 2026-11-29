@@ -39,7 +39,7 @@ def main():
         (assets/name).write_bytes(data)
         records[name]=record
         print(name,record['bytes'],record.get('images',''),flush=True)
-    for name in ['index.html','campaign-core.js','campaign-ui.js','scene3d.html','pbr.html','pbr.mjs','ASSET_CREDITS.md']:
+    for name in ['index.html','campaign-core.js','campaign-ui.js','scene3d.html','pbr.html','pbr.mjs','ASSET_CREDITS.md','ocean-preview.html','altitude-datums.html','night-cinematic-preview.html']:
         shutil.copyfile(ROOT/'historical-operations'/name,out/name)
     src=ROOT/'model-sources'/'hangar'
     save('transport.glb',b''.join((src/('c130j-hercules.part%02d'%i)).read_bytes() for i in range(2)),

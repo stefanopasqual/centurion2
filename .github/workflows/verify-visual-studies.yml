@@ -1,0 +1,32 @@
+name: Verify standalone visual studies
+on:
+  pull_request:
+    paths:
+      - 'historical-operations/**'
+      - '.github/workflows/verify-visual-studies.yml'
+      - '.github/workflows/deploy-pages.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check gallery and access guard
+        run: |
+          node historical-operations/test-core.cjs
+          node historical-operations/test-release-access.cjs
+      - name: Install browser
+        run: |
+          npm install --prefix historical-operations --no-save --ignore-scripts playwright@1.56.1
+          cd historical-operations
+          npx playwright install --with-deps chromium
+      - name: Test desktop and mobile preview controls
+        run: |
+          python3 -m http.server 8080 --bind 127.0.0.1 --directory historical-operations >/tmp/visual-studies.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          for i in $(seq 1 20); do curl -fsS http://127.0.0.1:8080/index.html >/dev/null && break; sleep 1; done
+          node historical-operations/test-visual-studies.cjs

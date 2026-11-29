@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Laboratorio quote — CENTURION</title>
+<style>body{font:16px system-ui,sans-serif;max-width:760px;margin:2rem auto;padding:0 1rem;color:#e4edf3;background:#101923}h1{font-size:1.6rem}section{border:1px solid #45576b;padding:1rem;border-radius:12px}input{width:100%}dl{display:grid;grid-template-columns:1fr auto;gap:.65rem}dd{margin:0;font-variant-numeric:tabular-nums}a{color:#99d5ff}svg{width:100%;height:auto}</style></head>
+<body><p style="margin:16px 24px"><a style="color:#a9d9fa" href="index.html">← Torna alla galleria</a></p><h1>Laboratorio didattico delle quote</h1><p>Esempio civile: piattaforma panoramica su un rilievo immaginario. Dati sintetici, nessuna connessione con il simulatore, sensori o scenari operativi.</p>
+<section><label for="height">Altezza della piattaforma sopra il terreno: <output id="heightLabel">20</output> m</label><input id="height" type="range" min="0" max="100" value="20" step="1">
+<svg viewBox="0 0 360 200" role="img" aria-label="Schema non in scala delle superfici di riferimento e della piattaforma"><path d="M15 170H345" stroke="#9ca3af" stroke-dasharray="5 5"/><text x="20" y="185" fill="#e4edf3" font-size="12">Ellissoide (schema)</text><path d="M15 155H345" stroke="#63b3ed"/><text x="20" y="150" fill="#e4edf3" font-size="12">Geoide / MSL</text><path d="M15 140L120 100H245L345 140" stroke="#7fba92" fill="none" stroke-width="3"/><text x="128" y="115" fill="#e4edf3" font-size="12">Terreno</text><line id="pole" x1="180" y1="100" x2="180" y2="88" stroke="#e4edf3" stroke-width="3"/><circle id="platform" cx="180" cy="88" r="5" fill="#f4bd68"/></svg>
+<dl><dt>Terreno MSL (sintetico)</dt><dd>350 m</dd><dt>Ondulazione del geoide N (sintetica)</dt><dd>45 m</dd><dt>Altezza AGL</dt><dd id="agl"></dd><dt>Quota ortometrica MSL</dt><dd id="msl"></dd><dt>Altezza ellissoidica</dt><dd id="ellipsoid"></dd></dl><p id="test" role="status"></p></section>
+<p>MSL e altezza ellissoidica non sono intercambiabili. In questo esempio H = h − N. AGL è l'altezza sopra il terreno locale. Una quota di pressione è una grandezza distinta e non è calcolata qui. Le superfici sono schematiche e i riferimenti verticali non corrispondono a un luogo reale.</p>
+<p>Riferimento: <a href="https://www.ngs.noaa.gov/datums/vertical/">NOAA NGS — Vertical Datums</a>. Nessun dato operativo, rilevamento radio o modifica al motore di volo.</p>
+<script>
+const get=id=>document.getElementById(id);
+function sample(agl){return {agl,msl:350+agl,ellipsoid:395+agl};}
+function render(){const a=Number(get('height').value),s=sample(a);get('heightLabel').value=a;for(const key of ['agl','msl','ellipsoid'])get(key).textContent=s[key]+' m';get('pole').setAttribute('y2',100-a*.6);get('platform').setAttribute('cy',100-a*.6);}
+const checks=[0,20,100].every(a=>{const s=sample(a);return s.agl===a&&s.msl===350+a&&s.ellipsoid-s.msl===45;});get('test').textContent=checks?'Autocontrollo aritmetico: 3 casi superati.':'Autocontrollo fallito.';get('height').addEventListener('input',render);render();
+</script></body></html>
