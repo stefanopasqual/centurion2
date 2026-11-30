@@ -23,7 +23,7 @@ window.CENTURION_COCKPIT = (() => {
     if(!root||!root.userData||!root.userData.mdl)return null;
     const mdl=root.userData.mdl;
     const cached=modelCache.get(root);
-    if(cached&&cached.model===mdl)return cached;
+    if(cached&&cached.model===mdl&&cached.type===type)return cached;
     const interiors=[],canopies=[];
     mdl.traverse(o=>{
       if(!o.isMesh)return;
@@ -31,7 +31,7 @@ window.CENTURION_COCKPIT = (() => {
       if(interiorRe.test(name)&&!canopyRe.test(name))interiors.push(o);
       if(canopyRe.test(name))canopies.push(o);
     });
-    const eye=new THREE.Vector3(...(eyes[type]||eyes.F16));
+    let eye=eyes[type]?new THREE.Vector3(...eyes[type]):null;
     mdl.updateMatrixWorld(true);
     const cockpitBounds=new THREE.Box3();
     interiors.forEach(mesh=>cockpitBounds.expandByObject(mesh));
@@ -39,16 +39,16 @@ window.CENTURION_COCKPIT = (() => {
       const center=cockpitBounds.getCenter(new THREE.Vector3());
       center.y+=Math.max(.15,cockpitBounds.getSize(new THREE.Vector3()).y*.22);
       root.worldToLocal(center);
-      if(center.toArray().every(Number.isFinite))eye.copy(center);
+      if(center.toArray().every(Number.isFinite))eye=center;
     }
     // Prefer named pilot viewpoint nodes, then model-specific default offsets.
     let camNode=null;
     mdl.traverse(o=>{if(!camNode&&/pilot.?eye|eye.?point|camera.?pilot/i.test(o.name||""))camNode=o;});
     if(camNode){
       const w=camNode.getWorldPosition(new THREE.Vector3());
-      root.worldToLocal(w); eye.copy(w);
+      root.worldToLocal(w); if(w.toArray().every(Number.isFinite))eye=w;
     }
-    const data={model:mdl,eye,hasInterior:interiors.length>0,interiors,canopies};
+    const data={model:mdl,type,eye,hasInterior:interiors.length>0&&!!eye,interiors,canopies};
     modelCache.set(root,data);return data;
   }
   function setView(root,type,inside){
@@ -85,8 +85,9 @@ window.CENTURION_COCKPIT = (() => {
     const d=inspect(root,type);
     if(!root)return null;
     root.updateMatrixWorld(true);
-    const eye=d?d.eye:new THREE.Vector3(...(eyes[type]||eyes.F16));
-    return root.localToWorld(eye.clone());
+    const eye=d?d.eye:(eyes[type]?new THREE.Vector3(...eyes[type]):null);
+    // Uncalibrated models use the generic camera fallback in volo.js.
+    return eye?root.localToWorld(eye.clone()):null;
   }
   function diagnose(camera,root,type){
     const d=inspect(root,type);
@@ -94,7 +95,7 @@ window.CENTURION_COCKPIT = (() => {
     const ray=new THREE.Raycaster(camera.position.clone(),new THREE.Vector3(0,0,-1).applyQuaternion(camera.quaternion),.06,100);
     const hits=d.hasInterior?ray.intersectObject(d.model,true):[];
     const first=hits.find(h=>h.object.visible&&!canopyRe.test(h.object.name||""));
-    return {ready:true,type,interior:d.hasInterior,eye:d.eye.toArray(),interiorMeshes:d.interiors.length,
+    return {ready:true,type,interior:d.hasInterior,eye:d.eye?d.eye.toArray():null,interiorMeshes:d.interiors.length,
       canopyMeshes:d.canopies.length,obstruction:first?{mesh:first.object.name,meters:+first.distance.toFixed(2)}:null};
   }
 
@@ -142,25 +143,58 @@ window.CENTURION_COCKPIT = (() => {
     }
     g.restore();
   }
+  // Decorative silhouettes inspired by public cabin photographs, not measured 3D geometry.
+  const cabinNames={UH60:"UH-60M Black Hawk",MH6:"MH-6 Little Bird"};
+  function cabinArt(g,W,H,type){
+    const wide=type==="UH60";
+    const shape=(pts,color)=>{
+      g.beginPath();pts.forEach(([x,y],i)=>i?g.lineTo(x*W,y*H):g.moveTo(x*W,y*H));
+      g.closePath();g.fillStyle=color;g.fill();
+    };
+    if(wide){
+      shape([[0,0],[1,0],[1,.10],[.8,.075],[.2,.075],[0,.10]],"#242a2d");
+      shape([[0,0],[.095,.075],[.19,.66],[0,.82]],"#30373a");
+      shape([[1,0],[.905,.075],[.81,.66],[1,.82]],"#30373a");
+      shape([[.486,.07],[.514,.07],[.526,.68],[.474,.68]],"#272e30");
+      shape([[0,.79],[.14,.68],[.86,.68],[1,.79],[1,1],[0,1]],"#252b2e");
+      shape([[.03,.82],[.14,.72],[.86,.72],[.97,.82],[.9,.99],[.1,.99]],"#171d20");
+    }else{
+      // Curved canopy outline, kept outside the central field of view.
+      g.strokeStyle="#30373a";g.lineWidth=Math.max(8,Math.min(W,H)*.035);
+      g.beginPath();g.ellipse(W/2,H*.53,W*.485,H*.49,0,Math.PI,Math.PI*2);g.stroke();
+      shape([[0,.58],[.045,.64],[.11,.84],[0,1]],"#30373a");
+      shape([[1,.58],[.955,.64],[.89,.84],[1,1]],"#30373a");
+      shape([[0,.95],[.34,.83],[.39,.69],[.61,.69],[.66,.83],[1,.95],[1,1],[0,1]],"#252b2e");
+      shape([[.39,.72],[.61,.72],[.66,.98],[.34,.98]],"#171d20");
+    }
+  }
   function draw(mode,aircraft,data) {
     if(!ctx||!overlay)return;
     const g=ctx, W=overlay.width,H=overlay.height;g.clearRect(0,0,W,H);
     if(mode!=="helmet"&&mode!=="cockpit")return;
-    const p=profiles[aircraft]||profiles.F16,accent=p.accent,scale=Math.min(W/1366,H/768);
+    const generic=!profiles[aircraft],p=profiles[aircraft]||{name:cabinNames[aircraft]||aircraft||"VOLO LIBERO",accent:"#a0ffc7"},accent=p.accent,scale=Math.min(W/1366,H/768);
     g.save();
     if(mode==="helmet"){
       g.strokeStyle="rgba(165,237,197,.55)";g.lineWidth=4*scale;
       g.beginPath();g.ellipse(W/2,H*.53,W*.465,H*.47,0,Math.PI*.12,Math.PI*.88);g.stroke();
       g.beginPath();g.ellipse(W/2,H*.53,W*.465,H*.47,0,Math.PI*1.12,Math.PI*1.88);g.stroke();
-      text(g,"HMD · "+p.name,W*.5,H*.075,14*scale,accent);
+      text(g,(generic?"VISUALE INTERNA":"HMD")+" · "+p.name,W*.5,H*.075,Math.max(14*scale,12*Math.min(window.devicePixelRatio||1,1.5)),accent);
       text(g,fmt(data.kt)+" KT",W*.19,H*.5,15*scale,accent);
       text(g,fmt(data.alt)+" FT",W*.82,H*.5,15*scale,accent);
       text(g,"HDG "+fmt(data.hdg)+"°",W*.5,H*.16,15*scale,accent);
-      text(g,"G "+fmt(data.nz,1)+"    M "+fmt(data.mach,2),W*.5,H*.81,14*scale,accent);
+      if(!generic)text(g,"G "+fmt(data.nz,1)+"    M "+fmt(data.mach,2),W*.5,H*.81,14*scale,accent);
       text(g,"HEAD LOOK  I/J/K/L · CENTER O",W*.5,H*.90,11*scale,"#acd9bc");
     } else {
-      // No synthetic dashboard: 3D geometry only, with flight HUD from volo.js.
-      if(!data.hasInterior) text(g,"COCKPIT 3D NON DISPONIBILE",W*.5,H*.93,12*scale,"#e0b585");
+      // A clearly labelled generic recreational panel, never a replica of real avionics.
+      if(!data.hasInterior){
+        const cabin=!!cabinNames[aircraft];
+        if(cabin)cabinArt(g,W,H,aircraft);
+        const d=Math.min(window.devicePixelRatio||1,1.5), w=Math.min(W*(aircraft==="MH6"?.34:.78),450*d), h=Math.min(58*d,H*.18);
+        const x=(W-w)/2,y=H*.76, font=Math.min(14*d,w/20,h*.25);
+        g.fillStyle="rgba(8,17,23,.88)";g.fillRect(x,y,w,h);
+        text(g,cabin?"CABINA SIMULATA":"CABINA SIMULATA · 3D ASSENTE",W/2,y+h*.32,font,"#e0b585");
+        text(g,fmt(data.kt)+" KT   ·   "+fmt(data.alt)+" FT",W/2,y+h*.75,font,accent);
+      }
     }
     g.restore();
   }
