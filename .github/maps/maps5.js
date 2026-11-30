@@ -74,26 +74,30 @@ function show(freeOnly=false){
  modal.addEventListener("click",e=>{if(e.target===modal)modal.style.display="none";});}
  modal.querySelector("h2").textContent=freeOnly?"Cambia mappa - Volo libero":"Scenari geografici - CENTURION2";
  const cards=modal.querySelector("#map5-cards");cards.replaceChildren();
+ function mapCard(name,description){
+  const card=document.createElement("div");card.style.cssText="background:#15273c;border:1px solid #466784;border-radius:14px;padding:16px";
+  const title=document.createElement("h3");title.textContent=name;title.style.margin="0 0 8px";
+  const desc=document.createElement("p");desc.textContent=description;desc.style.cssText="min-height:44px;color:#d2ddea";
+  const buttons=document.createElement("div");buttons.style.cssText="display:flex;gap:8px;flex-wrap:wrap";
+  function add(label,mode,action){
+   const b=document.createElement("button");b.textContent=label;b.style.cssText="flex:1;min-width:98px;background:"+(mode==="free"?"#166387":"#284566")+";color:white;border:1px solid #6b96b4;padding:12px 7px;border-radius:9px;font-weight:700;cursor:pointer";
+   b.onclick=action;buttons.appendChild(b);
+  }
+  card.append(title,desc,buttons);cards.appendChild(card);return {card,add};
+ }
  if(freeOnly&&window.CENTURION_ITALIA_HD){
-  const card=document.createElement("div");card.id="italia-hd-free";
-  card.style.cssText="background:#15273c;border:1px solid #466784;border-radius:14px;padding:16px";
-  card.innerHTML='<h3>ITALIA HD · Tutta Italia</h3><p>Pilotaggio civile arcade, visuale abitacolo ed esterna, Roma come partenza e terreno 3D.</p>';
-  const b=document.createElement("button");b.textContent="Volo libero · Italia HD";
-  b.style.cssText="background:#166387;color:white;border:1px solid #6b96b4;padding:12px;border-radius:9px;font-weight:700;cursor:pointer";
-  b.onclick=()=>{
+  const {card,add}=mapCard("🇮🇹 ITALIA HD · Tutta Italia","Velivoli hangar · volo arcade senza armamenti · Roma e terreno 3D.");
+  card.id="italia-hd-free";
+  add("🕹 Volo libero","free",()=>{
    if(typeof VOLO!=="undefined"&&VOLO.stato&&!window.confirm("Cambiare mappa termina il volo in corso. Continuare?"))return;
    if(typeof VOLO!=="undefined"&&VOLO.attivo)VOLO.chiudi();
    modal.style.display="none";
    window.CENTURION_ITALIA_HD.openFlight();
-  };
-  card.appendChild(b);cards.appendChild(card);
+  });
  }
  REGIONS.forEach(r=>{
-  const card=document.createElement("div");card.style.cssText="background:#15273c;border:1px solid #466784;border-radius:14px;padding:16px";
-  const title=document.createElement("h3");title.textContent=r.icon+" "+r.name;title.style.margin="0 0 8px";
-  const desc=document.createElement("p");desc.textContent=r.desc+" · Superficie 10.000 km²";desc.style.cssText="min-height:44px;color:#d2ddea";
-  const buttons=document.createElement("div");buttons.style.cssText="display:flex;gap:8px;flex-wrap:wrap";
-  function make(label,mode){const b=document.createElement("button");b.textContent=label;b.style.cssText="flex:1;min-width:98px;background:"+(mode==="free"?"#166387":"#284566")+";color:white;border:1px solid #6b96b4;padding:12px 7px;border-radius:9px;font-weight:700;cursor:pointer";b.onclick=()=>{
+  const {add}=mapCard(r.icon+" "+r.name,r.desc+" · Superficie 10.000 km²");
+  function make(label,mode){add(label,mode,()=>{
    if(freeOnly && typeof VOLO!=="undefined" && VOLO.stato && !window.confirm("Cambiare mappa termina il volo in corso. Continuare?"))return;
    const sc=trasla(clone(SCENARIO_DEFAULT),r);
    if(typeof APP==="undefined"||!APP.ricostruisci){alert("Simulatore non ancora pronto");return;}
@@ -109,9 +113,8 @@ function show(freeOnly=false){
     if(APP.setRuolo)APP.setRuolo("TRAINER");APP.vaiFase("briefing");
     setTimeout(()=>{MAPPA.map?.invalidateSize();MAPPA.fitScenario();},80);
    }
-  };buttons.appendChild(b);}
+  });}
   make("🕹 Volo libero","free");if(!freeOnly)make("✈ Missione","mission");
-  card.append(title,desc,buttons);cards.appendChild(card);
  });
  modal.style.display="block";
 }

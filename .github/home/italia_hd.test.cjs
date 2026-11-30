@@ -44,6 +44,8 @@ test("home entry and staging include Italy HD; no mission or flight-engine depen
   assert.match(home,/flight.insertAdjacentElement\('afterend', italy\)/);
   assert.match(home,/CENTURION_ITALIA_HD.openFlight\(\)/);
   assert.match(patch,/src="js\/italia_hd.js"/);
+  assert.match(patch,/src="js\/italia_fleet.js"/);
+  assert.ok(patch.indexOf('src="js/italia_fleet.js"')<patch.indexOf('src="js/italia_hd.js"'));
   const source=fs.readFileSync(path.join(__dirname,"italia_hd.js"),"utf8");
   assert.doesNotMatch(source,/\b(?:VOLO|APP|CENTURION_TERRAIN|MAPPA)\./);
 });

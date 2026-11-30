@@ -5,7 +5,7 @@
   const isAirframe=id=>AIRFRAMES.has(id)||/^a3(?:00|10|18|19|20|21|30|40|50|80)$/.test(id);
   function entries(manifest={},keys=[]){
     const byId=new Map(),locals=new Set(keys.filter(id=>typeof id==="string"&&isAirframe(id)));
-    for(const m of Array.isArray(manifest.models)?manifest.models:[]){
+    for(const m of Array.isArray(manifest?.models)?manifest.models:[]){
       if(!m||!AIRFRAMES.has(m.id)||m.status!=="ready"||m.glb!=="models/"+m.id+".glb")continue;
       byId.set(m.id,{id:m.id,name:String(m.name||m.id),file:m.glb,local:locals.has(m.id),
         credit:String(m.attribution||[m.author,m.license].filter(Boolean).join(" · "))});
