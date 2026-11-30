@@ -22,7 +22,7 @@
     const inside = mode === "cockpit" || mode === "helmet";
     // With a real 3D interior, clear the 2D overlay (the 3D cockpit shows).
     // Without one, draw the 2D instrument cockpit (treated as a normal panel).
-    if (inside && C.__hasInterior) return origDraw.call(C, "chase", aircraft, data);
+    if (inside && data.hasInterior) return origDraw.call(C, "chase", aircraft, data);
     return origDraw.call(C, mode, aircraft, data);
   };
 })();

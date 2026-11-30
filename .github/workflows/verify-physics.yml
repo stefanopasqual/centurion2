@@ -4,6 +4,7 @@ on:
     branches: [main]
     paths:
       - '.github/blackhawk/**'
+      - '.github/cockpit/**'
       - '.github/aero/**'
       - '.github/airbus/**'
       - '.github/freeflight/**'
@@ -17,6 +18,7 @@ on:
     branches: [main]
     paths:
       - '.github/blackhawk/**'
+      - '.github/cockpit/**'
       - '.github/aero/**'
       - '.github/airbus/**'
       - '.github/freeflight/**'
@@ -35,6 +37,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Syntax and physics regression
         run: |
+          node .github/cockpit/test_cockpit.cjs
           node --check .github/blackhawk/heli_fdm.js
           node --check .github/blackhawk/test_heli.cjs
           node --check .github/aero/fdm6.js
