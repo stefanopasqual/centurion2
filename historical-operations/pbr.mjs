@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {createPlayMode} from './play-mode.mjs';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {DRACOLoader} from 'three/addons/loaders/DRACOLoader.js';
@@ -44,21 +45,24 @@ function visual(g,extent,x,z,yaw){
  const b=new THREE.Box3().setFromObject(obj),center=b.getCenter(new THREE.Vector3());obj.position.set(x-center.x,-b.min.y+.02,z-center.z);
  obj.traverse(n=>{if(n.isMesh){n.castShadow=true;n.receiveShadow=true}});return obj
 }
+const play=createPlayMode({scene,root,camera,controls,visual,getModel:model,getProfile:()=>current,restoreView:setCamera});
 function setCamera(){const h=current?.[3]==='transport'?15:10;camera.position.set(39,h,42);controls.target.set(0,3,0);controls.update()}
 async function select(p){
- const token=++generation;current=p;$('overlay').textContent=p[0]+' · '+p[1];$('status').textContent='Caricamento GLB e HDRI originali…';document.body.dataset.ready='loading';root.clear();mixers=[];
+ play.stop(false);$('play-start').disabled=true;const token=++generation;current=p;$('overlay').textContent=p[0]+' · '+p[1];$('status').textContent='Caricamento GLB e HDRI originali…';document.body.dataset.ready='loading';root.clear();mixers=[];
  for(const b of $('nav').children)b.setAttribute('aria-current',String(b.dataset.id===p[0]));
  try{
   const [env,air,truck]=await Promise.all([environment(p[2]),model(p[3]),model('truck')]);if(token!==generation)return;
   scene.background=env.background;scene.environment=env.reflection.texture;scene.fog=new THREE.FogExp2(p[5],p[6]);sun.intensity=p[7];ambient.intensity=p[2]==='night'?.15:.55;fill.intensity=p[2]==='night'?2.5:.35;
   const a=visual(air,p[3]==='transport'?32:19,0,0,p[0]==='M03'?.25:.6),t=visual(truck,5.5,-18,16,-.4);root.add(a,t);
   // Display-only normalization; geometry and proportions of the imported model stay intact.
-  setCamera();const num=Object.values(manifest).filter(x=>x.file.endsWith('.glb')).length;$('status').textContent='GLB caricati · PBR e HDRI attivi · '+num+' modelli nel pacchetto';document.body.dataset.ready='true';
+  setCamera();const num=Object.values(manifest).filter(x=>x.file.endsWith('.glb')).length;$('status').textContent='GLB caricati · PBR e HDRI attivi · '+num+' modelli nel pacchetto';document.body.dataset.ready='true';$('play-start').disabled=false;
  }catch(e){if(token===generation){$('status').textContent='Errore asset: '+e.message;document.body.dataset.ready='error';console.error(e)}}
 }
 for(const p of profiles){const b=document.createElement('button');b.textContent=p[0]+' '+p[1];b.dataset.id=p[0];b.onclick=()=>select(p);$('nav').append(b)}
 $('orbit').onclick=()=>{controls.autoRotate=!controls.autoRotate;$('orbit').setAttribute('aria-pressed',String(controls.autoRotate))};$('reset').onclick=setCamera;$('quality').onchange=()=>{renderer.setPixelRatio(Math.min(devicePixelRatio,Number($('quality').value)));resize()};
 function resize(){const w=$('view').clientWidth,h=$('view').clientHeight;if(w&&h){renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix()}}new ResizeObserver(resize).observe($('view'));resize();
 renderer.domElement.addEventListener('webglcontextlost',e=>{$('status').textContent='Contesto grafico perso; ricaricare la pagina.';document.body.dataset.ready='error';e.preventDefault()});
-function frame(now){const delta=Math.min(.05,(now-lastTime)/1000);lastTime=now;controls.update(delta);renderer.render(scene,camera);requestAnimationFrame(frame)}setCamera();requestAnimationFrame(frame);
+function frame(now){const delta=Math.min(.05,(now-lastTime)/1000);lastTime=now;if(play.active())play.frame(delta);else controls.update(delta);renderer.render(scene,camera);requestAnimationFrame(frame)}setCamera();requestAnimationFrame(frame);
 const id=new URLSearchParams(location.search).get('mission');await select(profiles.find(p=>p[0]===id)||profiles[0]);
+
+if(new URLSearchParams(location.search).get('play')==='1'&&document.body.dataset.ready==='true')await play.start();

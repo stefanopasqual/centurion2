@@ -1,6 +1,7 @@
 const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
+const game=require('./play-core.js');
 (async()=>{
  const browser=await chromium.launch({channel:'chrome',headless:true,args:['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
  try{
@@ -17,9 +18,34 @@ const fs=require('node:fs');
    assert.equal(await page.locator('canvas').count(),1);
    await page.waitForTimeout(300);
    await page.locator('#view').screenshot({path:'pbr-screenshots/'+id+'.png',timeout:30000});
+   await page.locator('#play-start').click();
+   await page.waitForSelector('#play-ui[data-state="active"]');
+   await page.locator('#play-pause').click();
+   assert.equal(await page.locator('#play-ui').getAttribute('data-state'),'paused');
+   await page.locator('#play-pause').click();
+   let x=3,z=3;const keys=[];
+   for(const t of game.start(id).targets){
+    while(x!==t.x){keys.push(x<t.x?'ArrowRight':'ArrowLeft');x+=Math.sign(t.x-x);}
+    while(z!==t.z){keys.push(z<t.z?'ArrowDown':'ArrowUp');z+=Math.sign(t.z-z);}
+   }
+   await page.evaluate(keys=>{for(const key of keys)window.dispatchEvent(new KeyboardEvent('keydown',{key}));},keys);
+   assert.equal(await page.locator('#play-ui').getAttribute('data-state'),'complete',id);
+   assert.match(await page.locator('#play-stats').innerText(),/Punti 400/);
+   await page.locator('#play-restart').click();
+   await page.waitForSelector('#play-ui[data-state="active"]');
+   assert.match(await page.locator('#play-stats').innerText(),/Mosse 0/);
+   await page.locator('#play-exit').click();
+   assert.equal(await page.locator('#play-ui').isHidden(),true);
+   console.log(id+' interactive gameplay PASS');
   }
   await page.setViewportSize({width:390,height:844});await page.locator('button[data-id="M01"]').click();await page.waitForFunction(()=>document.body.dataset.ready==='true',null,{timeout:120000});
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),true);
-  assert.deepEqual(errors,[]);console.log('Ten scenes loaded; mobile layout passed.');
+  await page.locator('#play-start').click();
+  await page.waitForSelector('#play-ui[data-state="active"]');
+  await page.locator('[data-move="0,-1"]').click();
+  assert.match(await page.locator('#play-stats').innerText(),/Mosse 1/);
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),true);
+  await page.locator('#play-exit').click();
+  assert.deepEqual(errors,[]);console.log('Ten scenes loaded and played to completion; mobile layout and input passed.');
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

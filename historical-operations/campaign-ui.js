@@ -16,7 +16,8 @@ function render(){
  const archive=el('details',undefined,panel);el('summary','Archivio storico — contesto documentario',archive);el('p',active[4],archive);
  el('h3','Scenario originale — '+active[6],panel);el('p',active[5],panel);el('p',active[7],panel);
  const scene=el('a','Apri ambientazione 3D interattiva',panel,'return-link');scene.href='scene3d.html?mission='+encodeURIComponent(active[0]);
- const hd=el('a','Anteprima GLB/PBR (richiede build asset)',panel,'return-link');hd.href='pbr.html?mission='+encodeURIComponent(active[0]);
+ const gameLink=el('a','GIOCA — sfida 3D arcade',panel,'return-link');gameLink.href='pbr.html?play=1&mission='+encodeURIComponent(active[0]);
+ const hd=el('a','Anteprima GLB/PBR',panel,'return-link');hd.href='pbr.html?mission='+encodeURIComponent(active[0]);
  const situ=el('div',undefined,panel,'situation');el('div','SALA OPERATIVA / '+c.role,situ,'eyebrow');
  el('p',c.environment+' · '+state.elapsed+' unità temporali simulate · modalità '+state.mode,situ);
  el('p','Aggiornamento: '+c.notice+' · pressione '+c.intensity+'/10 · domanda sintetica '+c.demand+'/100',situ,'warning');

@@ -116,7 +116,7 @@ html[data-accesso="L3"] :is(.splash-roles,.splash-modo,#splash-multi,.role-btn,#
       '<path d="M0-19L3-9V-4L16 7V10L3 6L2 13L7 17V19L0 17.5L-7 19V17L-2 13L-3 6L-16 10V7L-3-4V-9Z" transform="translate(32 33) scale(.5)" fill="#f4f8ff"/></svg>';
     b.innerHTML = '<span class="big">' + stemma + '</span><b>HANGAR 3D</b><small>I velivoli in dettaglio: F-14, Eurofighter, C-130J, operatore PJ e gli altri</small>';
     b.addEventListener("click", () => { const l = document.getElementById("ef2000-launcher"); if (l) l.click(); else avviso("Hangar non ancora caricato: riprova tra un istante"); });
-    volo.insertAdjacentElement("afterend", b);
+    (document.getElementById("btn-historical-operations")||volo).insertAdjacentElement("afterend", b);
   }
   function avvio() { proteggi(); etichetta(); schedaHangar(); setTimeout(() => { proteggi(); schedaHangar(); }, 1500); }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", avvio, { once: true });

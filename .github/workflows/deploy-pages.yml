@@ -71,6 +71,7 @@ jobs:
           SITE_PASSWORD: ${{ secrets.SITE_PASSWORD }}
         run: |
           node historical-operations/test-core.cjs
+          node historical-operations/test-play-core.cjs
           node historical-operations/test-release-access.cjs
           python3 historical-operations/build_pbr.py --out /tmp/centurion-visual --quality 2k
           npm install --prefix /tmp/centurion-visual --no-save --ignore-scripts three@0.180.0

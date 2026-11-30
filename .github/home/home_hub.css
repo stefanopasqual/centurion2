@@ -76,3 +76,9 @@ body.centurion-is-trainer #app:not(.hidden) #centurion-trainer-panel.is-open {di
  .home-emblema {width:44px;height:44px}
  #centurion-trainer-panel {top:48px;right:6px;width:calc(100vw - 12px);max-height:calc(100dvh - 55px);padding:12px}
 }
+/* Historical collection directly after Free Flight. Existing role checks remain in JS. */
+#splash .splash-roles #btn-historical-operations {display:flex!important;flex-direction:column;align-items:center;justify-content:flex-start;gap:6px;min-width:0;min-height:0;margin:0;padding:22px 16px;text-align:center;background:var(--panel2);color:var(--txt);border:2px solid var(--line);border-radius:14px;font:inherit;cursor:pointer}
+#splash .splash-roles #btn-historical-operations b {font-size:18px}
+#splash .splash-roles #btn-historical-operations small {color:var(--muted)}
+#splash .splash-roles #btn-historical-operations:hover,#splash .splash-roles #btn-historical-operations:focus-visible {border-color:#e0a03a}
+@media(max-width:420px){#splash .splash-roles #btn-historical-operations {min-height:115px;padding:10px 8px;font-size:13px}#splash .splash-roles #btn-historical-operations b {font-size:15px}}

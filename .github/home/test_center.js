@@ -86,11 +86,12 @@
             hangar=doc.createElement('button');hangar.type='button';hangar.id='tc-hangar-home';hangar.className='tc-home-card';
             hangar.innerHTML='<span class="big" aria-hidden="true">&#x2302;</span><b>HANGAR 3D</b><small>I velivoli in dettaglio</small>';
             hangar.addEventListener('click',()=>original.click());
-            flight.insertAdjacentElement('afterend',hangar);
+            (doc.getElementById('btn-historical-operations')||flight).insertAdjacentElement('afterend',hangar);
           }
         }
       }
-      const anchor=hangar&&hangar.parentElement===flight.parentElement?hangar:flight;
+      const historical=doc.getElementById('btn-historical-operations');
+      const anchor=hangar&&hangar.parentElement===flight.parentElement?hangar:historical&&historical.parentElement===flight.parentElement?historical:flight;
       if(anchor.nextElementSibling!==card)anchor.insertAdjacentElement('afterend',card);
     };
     place();

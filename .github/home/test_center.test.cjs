@@ -39,3 +39,5 @@ test('historical report and limitations remain visible',()=>{
  assert.deepEqual(api.selfCheck(),{pass:5,total:5});
  const m=api.markup();for(const s of ['HOLD','NOT RUN','24/26','23/23','115/115','non misure di un volo','Non esegue voli','research/vtp05-civilian','review/hangar-audit-20261129'])assert.ok(m.includes(s),s);
 });
+
+test('historical collection stays adjacent to Free Flight, before Hangar and Test Center',()=>{const f=fixture(1),hist=f.element('btn-historical-operations');f.flight.insertAdjacentElement('afterend',hist);api.install(f.doc,f.win);const hangar=f.element('centurion-hangar-home');hist.insertAdjacentElement('afterend',hangar);f.win.notify();assert.deepEqual(f.row.children.map(x=>x.id),['btn-volo-splash','btn-historical-operations','centurion-hangar-home','centurion-test-center-home']);});

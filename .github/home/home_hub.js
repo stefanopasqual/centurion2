@@ -85,7 +85,7 @@
     new MutationObserver(() => emblemi(roles)).observe(roles, {childList:true});
     new MutationObserver(() => emblemi(multi)).observe(multi, {childList:true, subtree:true});
     const sub = q('#splash .splash-sub');
-    if (sub) sub.textContent = 'Seleziona una modalità. Tutte le altre funzioni si trovano in Trainer.';
+    if (sub) sub.textContent = 'Seleziona Volo libero, Missioni storiche, Hangar o un ruolo.';
 
     toggle = document.createElement('button');
     toggle.type = 'button';
@@ -112,13 +112,16 @@
     q('#centurion-trainer-actions').appendChild(links);
     const historical = document.createElement('button');
     historical.type = 'button';
-    historical.className = 'link-btn';
+    historical.className = 'home-card';
     historical.id = 'btn-historical-operations';
-    historical.textContent = 'HISTORICAL OPERATIONS · 3D';
+    historical.innerHTML = '<span class="big">' + EMBLEMI.COMANDANTE + '</span><b>MISSIONI STORICHE</b><small>10 sfide 3D e sala operativa</small>';
+    const historicalAllowed=()=>!window.CENTURION_ACCESSO || window.CENTURION_ACCESSO.livello===1;
+    if(!historicalAllowed())historical.querySelector('small').textContent='Accesso Costruttori richiesto';
     historical.addEventListener('click', () => {
-      if (!window.CENTURION_ACCESSO || window.CENTURION_ACCESSO.livello === 1) location.assign('historical-operations/index.html');
+      if (historicalAllowed()) location.assign('historical-operations/index.html');
+      else window.alert('Missioni storiche: scegli il livello Costruttori con Cambia accesso.');
     });
-    links.appendChild(historical);
+    flight.insertAdjacentElement('afterend',historical);
     const net = q('#centurion-trainer-network');
     net.appendChild(modes);
     net.appendChild(multi);
