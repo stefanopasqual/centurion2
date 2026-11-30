@@ -79,12 +79,13 @@ patch('''  function fisica6(dt){''',
 
 patch('''    if(S.cfg.aereo==="A380"&&!P.aTerra){const v=P.vel.normalize().multiplyScalar(232);P.vel.copy(v);S.thr=.73;P.pos.y=9750;}''',
 '''    if(S.cfg.aereo==="A380"&&!P.aTerra){const v=P.vel.normalize().multiplyScalar(232);P.vel.copy(v);S.thr=.73;P.pos.y=9750;}
-    if(P.A.rotorcraft){
+    // partenza() runs before creaGiocatore(): P.A is not set yet, read the selected aircraft.
+    {const RA=AEREI[S.cfg.aereo];if(RA&&RA.rotorcraft){
       P.rotorSim=null;
       P.carrello=true;P.vel.set(0,0,0);
-      if(!P.aTerra){P.pos.y=quotaSuolo(P.pos.x,P.pos.z)+120;S.thr=P.A.collectiveHover;}
-      else {P.pos.y=S.pista.y+P.A.gearHeight;S.thr=.32;}
-    }''')
+      if(!P.aTerra){P.pos.y=quotaSuolo(P.pos.x,P.pos.z)+120;S.thr=RA.collectiveHover;}
+      else {P.pos.y=S.pista.y+RA.gearHeight;S.thr=.32;}
+    }}''')
 
 # Free Flight should animate rotor nodes on the exact CENTURION GLB loaded
 # from modelli/uh60-centurion.glb while retaining the separate Sketchfab preview.
