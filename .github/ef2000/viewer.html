@@ -35,6 +35,7 @@ footer{padding:11px 14px;background:#0b1b2c;border-top:1px solid #28455f;display
 import * as THREE from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {clone as cloneSkeleton} from 'three/addons/utils/SkeletonUtils.js';
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
 import {verniceTyphoon} from './livrea51.js';
 import {applyLivreaCompleta,haLivrea,LIVREA_CENTURION} from './livrea_centurion.js';
@@ -47,7 +48,7 @@ const MODELS=[
 {id:'a10-centurion',name:'Fairchild Republic A-10 Thunderbolt II',tag:'A-10',url:'https://sketchfab.com/3d-models/a-10-thunderbolt-ii-free-f297968397534b59bd41fe989497ffcb',info:'A-10 dettagliato · livrea e abitacolo originali · carrello retratto'},
 {id:'mc130j-centurion',name:'MC-130J Commando II · base C-130J adattata',tag:'MC-130J',url:'https://sketchfab.com/3d-models/lockheed-martin-c130jsuper-hercules-reupload-223b4ff4abb945038fe35726bedd0db1',animateGLB:true,info:'C-130J adattato allo stile MC-130J · quattro eliche animate · ricostruzione approssimativa'},
 {id:'c130j-hercules',name:'Lockheed Martin C-130J Super Hercules',tag:'C-130J',url:'https://sketchfab.com/3d-models/lockheed-martin-c130jsuper-hercules-reupload-223b4ff4abb945038fe35726bedd0db1',info:'C-130J Super Hercules · modello di KOG_THORNS, CC BY 4.0'},
-{id:'mh6-centurion',name:'MH-6 Little Bird · trasporto',tag:'MH-6',url:'https://sketchfab.com/3d-models/mh-6-little-bird-low-poly-d7068144bfeb4d91bde5d30755657d97',animateGLB:true,info:'Little Bird · quattro soccorritori stilizzati non armati · panche esterne e rotori animati'},
+{id:'mh6-centurion',name:'MH-6 Little Bird · trasporto',tag:'MH-6',url:'https://sketchfab.com/3d-models/mh-6-little-bird-low-poly-d7068144bfeb4d91bde5d30755657d97',animateGLB:true,info:'Little Bird · quattro operatori PJ articolati · panche esterne e rotori animati'},
 {id:'ah6-centurion',hidden:true,name:'AH-6 Little Bird · armato',tag:'AH-6',url:'https://sketchfab.com/3d-models/mh-6-little-bird-low-poly-d7068144bfeb4d91bde5d30755657d97',animateGLB:true,info:'Little Bird adattato in configurazione armata · rotori animati'},
 {id:'uh60-pack',hidden:true,name:'UH-60 Black Hawk · versione aggiuntiva',tag:'UH-60 · NUOVO',url:'',animateGLB:true,info:'UH-60 Black Hawk · versione aggiuntiva con rotori animati'},
 {id:'mq9-centurion',name:'General Atomics MQ-9 Reaper',tag:'MQ-9',url:'https://sketchfab.com/3d-models/mq-9-fabe963feb354c5584b51f9c470c3f7e',animateGLB:true,info:'MQ-9 Reaper · carrello retratto · elica animata'},
@@ -160,11 +161,59 @@ function frame(obj){obj.updateMatrixWorld(true);const box=new THREE.Box3().setFr
  obj.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=false;}});
  camera.position.set(11.5,6.2,14);controls.target.set(0,0,0);controls.update();
  $('#display-tools').hidden=false;$('#display-mode').options[2].disabled=!!selected.localPreview||!!selected.persona||['pilota','weapons'].includes(selected.id);setDisplayMode($('#display-mode').value);}
+function mountLittleBirdCrew(glb){
+ const root=glb.scene, source=glb.rescueCrew;
+ if(!source)return [];
+ const benches=[];root.traverse(o=>{if(o.name.startsWith('MH6 external troop bench'))benches.push(o);});
+ if(benches.length!==2)return [];
+ const crew=[];
+ for(const bench of benches){
+   const side=bench.position.z>0?1:-1;
+   for(const dx of [-.12,.12]){
+     const model=cloneSkeleton(source), holder=new THREE.Group();
+     const bones=[];model.traverse(o=>{if(o.isBone)bones.push(o);if(o.isSkinnedMesh)o.frustumCulled=false;});
+     const find=re=>bones.find(b=>re.test(b.name));
+     const pelvis=find(/CC_Base_Pelvis/i), spine=find(/CC_Base_Spine02/i), head=find(/CC_Base_Head/i);
+     const thighs=['L','R'].map(k=>find(new RegExp('CC_Base_'+k+'_Thigh','i')));
+     const shins=['L','R'].map(k=>find(new RegExp('CC_Base_'+k+'_(Calf|Shin)','i')));
+     if(!pelvis||!spine||!head||thighs.some(b=>!b)||shins.some(b=>!b))return [];
+     model.updateMatrixWorld(true);
+     const box=new THREE.Box3().setFromObject(model), height=box.max.y-box.min.y;
+     if(!Number.isFinite(height)||height<=0)return [];
+     model.scale.multiplyScalar(.39/height);model.updateMatrixWorld(true);
+     const turn=(bone,angle)=>{
+       const q=bone.getWorldQuaternion(new THREE.Quaternion()).invert();
+       const axis=new THREE.Vector3(1,0,0).applyQuaternion(q);
+       bone.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(axis,angle));
+       bone.updateMatrixWorld(true);
+     };
+     thighs.forEach(b=>turn(b,-1.35));shins.forEach(b=>turn(b,1.35));
+     ['L','R'].forEach(k=>{const arm=find(new RegExp('CC_Base_'+k+'_Upperarm','i'));const fore=find(new RegExp('CC_Base_'+k+'_Forearm','i'));if(arm)turn(arm,-.25);if(fore)turn(fore,-.45);});
+     model.updateMatrixWorld(true);
+     const hip=pelvis.getWorldPosition(new THREE.Vector3());
+     model.position.sub(hip);model.position.y+=.035;
+     holder.name='MH6_PJ_'+(side>0?'L':'R')+'_'+(dx<0?'1':'2');
+     holder.position.set(bench.position.x+dx,bench.position.y+.012,bench.position.z);
+     holder.rotation.y=side>0?0:Math.PI;holder.add(model);
+     crew.push({holder,spine,head,spineRest:spine.quaternion.clone(),headRest:head.quaternion.clone()});
+   }
+ }
+ if(crew.length!==4)return [];
+ root.traverse(o=>{if(o.name.startsWith('CENTURION_MH6_RESCUER_'))o.visible=false;});
+ crew.forEach(c=>root.add(c.holder));return crew;
+}
 function place(glb){clear();aircraft=glb.scene;if(selected.info)$('#hint').textContent=selected.info+(selected.id==='pilota'||selected.persona?'':' · mostrato ingrandito alla stessa scala dei jet');const gearDown=[];if(!selected.localPreview&&!selected.id.startsWith('a3'))aircraft.traverse(o=>{const n=(o.name||'').toLowerCase().replace(/[\s_.-]/g,'');if(/landingon|gearon|geardown|gearout|refuelon|landinglights|undercarriage(?!off|up)|wheel(?!off|up)|tire(?!off|up)|tyre(?!off|up)/.test(n))gearDown.push(o);});gearDown.forEach(o=>{if(o.parent)o.parent.remove(o);});aircraft.traverse(o=>{if(o.isSkinnedMesh)o.frustumCulled=false;});if(glb.equip)agganciaEquip(aircraft,glb.equip.filter(Boolean));if(selected.extra)equipExtra(aircraft,selected.extra);scene.add(aircraft);frame(aircraft);
  if(selected.animateGLB && glb.animations?.length){
    const mixer=new THREE.AnimationMixer(aircraft);
    glb.animations.forEach(clip=>mixer.clipAction(clip).play());
    animationDriver=dt=>mixer.update(dt);
+ }
+ if(selected.id==='mh6-centurion'){
+   const crew=mountLittleBirdCrew(glb), previous=animationDriver;
+   if(crew.length===4){
+     animationDriver=(dt,t)=>{if(previous)previous(dt,t);crew.forEach((c,i)=>{const phase=t*1.7+i*.8;c.spine.quaternion.copy(c.spineRest).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(.018*Math.sin(phase),0,.012*Math.cos(phase))));c.head.quaternion.copy(c.headRest).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(.025*Math.sin(phase*.7),.045*Math.sin(phase*.5),0)));});};
+     $('#hint').textContent='Little Bird · quattro PJ articolati · animazione sincronizzata e rotori attivi';
+   }else $('#hint').textContent='Little Bird · equipaggio dettagliato non disponibile; figure di riserva';
  }
  if(selected.spin){const parti=selected.spin.map(s=>{const o=aircraft.getObjectByName(s.node);if(!o||!o.geometry)return null;o.geometry.computeBoundingBox();const c=o.geometry.boundingBox.getCenter(new THREE.Vector3());o.geometry.translate(-c.x,-c.y,-c.z);o.position.add(c);return {o,ax:s.axis,v:s.speed};}).filter(Boolean);if(parti.length){const prima=animationDriver;animationDriver=(dt,t)=>{if(prima)prima(dt,t);parti.forEach(p=>{p.o.rotation[p.ax]+=p.v*dt;});};}}
  if(selected.ownHelicopter){
@@ -246,6 +295,7 @@ async function openModel(m){const id=++token;selected=m;$('#hint').textContent='
   if(id===token){showDrone(m,factory.drone(m.drone==='quad'));return;}
  }
  const glb=await loader.loadAsync(m.glb||('../models/'+m.id+'.glb'));
+ if(m.id==='mh6-centurion'){try{glb.rescueCrew=(await loader.loadAsync('../models/pj-operator.glb')).scene;}catch(e){console.warn('MH6 crew asset unavailable',e);}}
  if(m.attach){glb.equip=await Promise.all(m.attach.map(a=>loader.loadAsync(a.glb).then(g=>Object.assign({},a,{scene:g.scene})).catch(e=>{console.warn('Equipaggiamento non caricato',a.glb,e);return null;})));}
  if(id===token){place(glb);return;}}catch(e){if(id!==token)return;clear();const match=(m.url||'').match(/([0-9a-f]{32})(?:\/embed)?$/i);
  if(match){
