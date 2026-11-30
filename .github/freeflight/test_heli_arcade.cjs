@@ -1,0 +1,17 @@
+const assert=require("node:assert/strict");
+const {available,newRound,pulse}=require("./heli_arcade.js");
+assert.ok(available("UH60")&&available("MH6"));
+assert.equal(available("F16"),false);
+const state=newRound();
+assert.equal(pulse(state,-1),null);
+assert.equal(state.charges,8);
+assert.equal(pulse(state,0),true);
+assert.equal(state.points,1);
+assert.equal(pulse(state,0),false);
+assert.equal(state.points,1);
+for(let i=0;i<6;i++)assert.equal(pulse(state,state.next),true);
+assert.equal(state.charges,0);
+assert.equal(state.points,7);
+assert.equal(pulse(state,0),null);
+assert.deepEqual(newRound(),{charges:8,points:0,next:0});
+console.log("PASS isolated helicopter arcade: availability, hits, misses, limits, reset");

@@ -148,7 +148,15 @@ patch("_cp.set(0, 0, 0).addScaledVector(_fwd, -28).add(V3(0, 8, 0));",
  "const _mdl=P.obj&&P.obj.userData.mdl;if(_mdl&&_mdl.userData&&_mdl.userData.setGear)_mdl.userData.setGear(!!P.carrello);"
  "if(_mdl&&S.camL==null){const _q=P.obj.quaternion.clone();P.obj.quaternion.identity();P.obj.updateMatrixWorld(true);const _d=new THREE.Box3().setFromObject(_mdl).getSize(V3());P.obj.quaternion.copy(_q);P.obj.updateMatrixWorld(true);S.camL=Math.max(_d.x,_d.y,_d.z)||15;}"
  "const _L=Math.max(15,S.camL||15);_cp.set(0, 0, 0).addScaledVector(_fwd, -Math.max(28,_L*1.25)).add(V3(0, Math.max(8,_L*.3), 0));")
+# Optional screen-space arcade game, independent of flight and weapon systems.
+patch('''    if(window.CENTURION_COCKPIT){
+      const p=S.pl; assi(p.Q);''',
+'''    if(window.CENTURION_HELI_ARCADE)
+      window.CENTURION_HELI_ARCADE.sync(ov,S.cfg.aereo,S,!S.pausa&&!S.fine&&S.pl.vivo);
+    if(window.CENTURION_COCKPIT){
+      const p=S.pl; assi(p.Q);''')
 p.write_text(s,encoding="utf-8")
+(root/"js"/"heli_arcade.js").write_bytes(Path(__file__).with_name("heli_arcade.js").read_bytes())
 idx=root/"index.html";html=idx.read_text(encoding="utf-8")
 style="""<style id="centurion-freeflight-fleet">
 #volo.vl-unarmed #vl-fuoco,#volo.vl-unarmed #vl-lock,#volo.vl-unarmed #vl-arma,
@@ -158,6 +166,11 @@ style="""<style id="centurion-freeflight-fleet">
 if "centurion-freeflight-fleet" not in html:
  assert "</head>" in html
  html=html.replace("</head>",style+"\n</head>",1)
+arcade_tag='<script src="js/heli_arcade.js"></script>'
+if arcade_tag not in html:
+ anchor='<script src="js/volo.js"></script>'
+ if html.count(anchor)!=1: raise RuntimeError("Arcade script anchor not unique")
+ html=html.replace(anchor,arcade_tag+"\n"+anchor,1)
 idx.write_text(html,encoding="utf-8")
 print("PASS: 12 flyable aircraft: 7 fighters, KC30, E7, two original UAVs and unarmed Geran-2 demo.")
 
