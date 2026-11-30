@@ -504,6 +504,23 @@ jobs:
           node --check extracted/site/js/maps5.js
           node --check extracted/site/js/volo.js
           node .github/maps/test_freeflight_picker.cjs extracted/site
+          python3 - <<'PY'
+          import json, struct
+          from pathlib import Path
+          root = Path('extracted/site')
+          manifest = json.loads((root/'modelli/manifest.json').read_text(encoding='utf-8'))
+          model = (root/'modelli'/manifest['MH6']['file']).resolve()
+          assert model == (root/'models/mh6-centurion.glb').resolve(), 'MH6 model mapping changed'
+          with model.open('rb') as f:
+              magic, version, size = struct.unpack('<4sII', f.read(12))
+              length, tag = struct.unpack('<I4s', f.read(8))
+              assert (magic, version, size, tag) == (b'glTF', 2, model.stat().st_size, b'JSON')
+              gltf = json.loads(f.read(length))
+          assert {'rotor_main', 'rotor_tail'} <= {n.get('name') for n in gltf['nodes']}, 'MH6 rotor nodes missing'
+          flight = (root/'js/volo.js').read_text(encoding='utf-8')
+          assert 'MH6:{nome:' in flight and 'rotorcraft:true,nonArmato:true,noEject:true' in flight
+          print('PASS final MH6 free-flight asset and manifest')
+          PY
       - name: Version the offline cache from the cache-first files
         shell: bash
         run: |
@@ -514,7 +531,7 @@ jobs:
           # l'impronta dei file in cache-first, calcolata dopo la compressione dei GLB, e cambia
           # solo quando questi cambiano davvero.
           cd extracted/site
-          impronta=$(find modelli audio assets js css ef2000 historical-operations -type f 2>/dev/null | LC_ALL=C sort | xargs -r -d '\n' sha256sum | sha256sum | cut -c1-10)
+          impronta=$(find modelli models audio assets js css ef2000 historical-operations -type f 2>/dev/null | LC_ALL=C sort | xargs -r -d '\n' sha256sum | sha256sum | cut -c1-10)
           grep -q "^const VERSIONE = \".*-${impronta}\";" sw.js || sed -i -E "s/^const VERSIONE = \"([^\"]+)\";/const VERSIONE = \"\1-${impronta}\";/" sw.js
           grep -q "^const VERSIONE = \".*-${impronta}\";" sw.js || { echo "::error::sw.js: VERSIONE non trovata, la cache offline non verrebbe aggiornata"; exit 1; }
           grep -m1 "^const VERSIONE" sw.js
