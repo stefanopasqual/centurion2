@@ -164,7 +164,7 @@ function frame(obj){obj.updateMatrixWorld(true);const box=new THREE.Box3().setFr
 function mountLittleBirdCrew(glb){
  const root=glb.scene, source=glb.rescueCrew;
  if(!source)return [];
- const benches=[];root.traverse(o=>{if(o.name.startsWith('MH6 external troop bench'))benches.push(o);});
+ const benches=[];root.traverse(o=>{if(/^MH6[ _]external[ _]troop[ _]bench/i.test(o.name))benches.push(o);});
  if(benches.length!==2)return [];
  const crew=[];
  for(const bench of benches){
