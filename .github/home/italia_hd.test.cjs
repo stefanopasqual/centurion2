@@ -47,3 +47,19 @@ test("home entry and staging include Italy HD; no mission or flight-engine depen
   const source=fs.readFileSync(path.join(__dirname,"italia_hd.js"),"utf8");
   assert.doesNotMatch(source,/\b(?:VOLO|APP|CENTURION_TERRAIN|MAPPA)\./);
 });
+
+test("scenic movement is frame limited, turns independently and never invokes aircraft dynamics",()=>{
+  const calls=[];let bearing=0;
+  const map={getBearing:()=>bearing,jumpTo:o=>{bearing=o.bearing;calls.push(["turn",bearing])},panBy:(v,o)=>calls.push(["pan",v,o])};
+  it.cameraStep(map,{moving:false},.01);assert.equal(calls.length,0);
+  it.cameraStep(map,{moving:true,right:true},10);
+  assert.deepEqual(calls,[["turn",2.25],["pan",[0,-7],{duration:0}]]);
+  it.cameraStep(map,{moving:false,left:true},.05);assert.equal(bearing,0);
+  const old=calls.length;it.cameraStep(map,{moving:true},NaN);assert.equal(calls.length,old);
+});
+test("Italy is available from the Free Flight map picker without scenario translation",()=>{
+  const picker=fs.readFileSync(path.join(__dirname,"../maps/maps5.js"),"utf8");
+  assert.match(picker,/freeOnly&&window.CENTURION_ITALIA_HD/);
+  assert.match(picker,/window.CENTURION_ITALIA_HD.openFlight\(\)/);
+  assert.match(picker,/id="italia-hd-free"/);
+});

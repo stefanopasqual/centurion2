@@ -74,6 +74,20 @@ function show(freeOnly=false){
  modal.addEventListener("click",e=>{if(e.target===modal)modal.style.display="none";});}
  modal.querySelector("h2").textContent=freeOnly?"Cambia mappa - Volo libero":"Scenari geografici - CENTURION2";
  const cards=modal.querySelector("#map5-cards");cards.replaceChildren();
+ if(freeOnly&&window.CENTURION_ITALIA_HD){
+  const card=document.createElement("div");card.id="italia-hd-free";
+  card.style.cssText="background:#15273c;border:1px solid #466784;border-radius:14px;padding:16px";
+  card.innerHTML='<h3>ITALIA HD · Tutta Italia</h3><p>Sorvolo panoramico civile, Roma come partenza, terreno 3D e caricamento progressivo.</p>';
+  const b=document.createElement("button");b.textContent="Volo libero · Italia HD";
+  b.style.cssText="background:#166387;color:white;border:1px solid #6b96b4;padding:12px;border-radius:9px;font-weight:700;cursor:pointer";
+  b.onclick=()=>{
+   if(typeof VOLO!=="undefined"&&VOLO.stato&&!window.confirm("Cambiare mappa termina il volo in corso. Continuare?"))return;
+   if(typeof VOLO!=="undefined"&&VOLO.attivo)VOLO.chiudi();
+   modal.style.display="none";
+   window.CENTURION_ITALIA_HD.openFlight();
+  };
+  card.appendChild(b);cards.appendChild(card);
+ }
  REGIONS.forEach(r=>{
   const card=document.createElement("div");card.style.cssText="background:#15273c;border:1px solid #466784;border-radius:14px;padding:16px";
   const title=document.createElement("h3");title.textContent=r.icon+" "+r.name;title.style.margin="0 0 8px";
