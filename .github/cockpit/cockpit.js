@@ -143,11 +143,36 @@ window.CENTURION_COCKPIT = (() => {
     }
     g.restore();
   }
+  // Decorative silhouettes inspired by public cabin photographs, not measured 3D geometry.
+  const cabinNames={UH60:"UH-60M Black Hawk",MH6:"MH-6 Little Bird"};
+  function cabinArt(g,W,H,type){
+    const wide=type==="UH60";
+    const shape=(pts,color)=>{
+      g.beginPath();pts.forEach(([x,y],i)=>i?g.lineTo(x*W,y*H):g.moveTo(x*W,y*H));
+      g.closePath();g.fillStyle=color;g.fill();
+    };
+    if(wide){
+      shape([[0,0],[1,0],[1,.10],[.8,.075],[.2,.075],[0,.10]],"#242a2d");
+      shape([[0,0],[.095,.075],[.19,.66],[0,.82]],"#30373a");
+      shape([[1,0],[.905,.075],[.81,.66],[1,.82]],"#30373a");
+      shape([[.486,.07],[.514,.07],[.526,.68],[.474,.68]],"#272e30");
+      shape([[0,.79],[.14,.68],[.86,.68],[1,.79],[1,1],[0,1]],"#252b2e");
+      shape([[.03,.82],[.14,.72],[.86,.72],[.97,.82],[.9,.99],[.1,.99]],"#171d20");
+    }else{
+      // Curved canopy outline, kept outside the central field of view.
+      g.strokeStyle="#30373a";g.lineWidth=Math.max(8,Math.min(W,H)*.035);
+      g.beginPath();g.ellipse(W/2,H*.53,W*.485,H*.49,0,Math.PI,Math.PI*2);g.stroke();
+      shape([[0,.58],[.045,.64],[.11,.84],[0,1]],"#30373a");
+      shape([[1,.58],[.955,.64],[.89,.84],[1,1]],"#30373a");
+      shape([[0,.95],[.34,.83],[.39,.69],[.61,.69],[.66,.83],[1,.95],[1,1],[0,1]],"#252b2e");
+      shape([[.39,.72],[.61,.72],[.66,.98],[.34,.98]],"#171d20");
+    }
+  }
   function draw(mode,aircraft,data) {
     if(!ctx||!overlay)return;
     const g=ctx, W=overlay.width,H=overlay.height;g.clearRect(0,0,W,H);
     if(mode!=="helmet"&&mode!=="cockpit")return;
-    const generic=!profiles[aircraft],p=profiles[aircraft]||{name:aircraft||"VOLO LIBERO",accent:"#a0ffc7"},accent=p.accent,scale=Math.min(W/1366,H/768);
+    const generic=!profiles[aircraft],p=profiles[aircraft]||{name:cabinNames[aircraft]||aircraft||"VOLO LIBERO",accent:"#a0ffc7"},accent=p.accent,scale=Math.min(W/1366,H/768);
     g.save();
     if(mode==="helmet"){
       g.strokeStyle="rgba(165,237,197,.55)";g.lineWidth=4*scale;
@@ -162,11 +187,13 @@ window.CENTURION_COCKPIT = (() => {
     } else {
       // A clearly labelled generic recreational panel, never a replica of real avionics.
       if(!data.hasInterior){
-        const d=Math.min(window.devicePixelRatio||1,1.5), w=Math.min(W*.78,450*d), h=58*d;
-        const x=(W-w)/2,y=H*.75, font=Math.min(14*d,w/27);
+        const cabin=!!cabinNames[aircraft];
+        if(cabin)cabinArt(g,W,H,aircraft);
+        const d=Math.min(window.devicePixelRatio||1,1.5), w=Math.min(W*(aircraft==="MH6"?.34:.78),450*d), h=Math.min(58*d,H*.18);
+        const x=(W-w)/2,y=H*.76, font=Math.min(14*d,w/20,h*.25);
         g.fillStyle="rgba(8,17,23,.88)";g.fillRect(x,y,w,h);
-        text(g,"CABINA SIMULATA · 3D NON DISPONIBILE",W/2,y+20*d,font,"#e0b585");
-        text(g,fmt(data.kt)+" KT   ·   "+fmt(data.alt)+" FT",W/2,y+43*d,font,accent);
+        text(g,cabin?"CABINA SIMULATA":"CABINA SIMULATA · 3D ASSENTE",W/2,y+h*.32,font,"#e0b585");
+        text(g,fmt(data.kt)+" KT   ·   "+fmt(data.alt)+" FT",W/2,y+h*.75,font,accent);
       }
     }
     g.restore();

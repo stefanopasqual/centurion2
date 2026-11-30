@@ -4,7 +4,8 @@ const path = require("node:path");
 const vm = require("node:vm");
 const labels = [];
 let clears = 0;
-const ctx = {clearRect(){clears++},save(){},restore(){},fillRect(){},fillText(s){labels.push(s)},beginPath(){},ellipse(){},stroke(){}};
+const art=[];
+const ctx = {clearRect(){clears++;art.length=0},save(){},restore(){},fillRect(){},fillText(s){labels.push(s)},beginPath(){},ellipse(){art.push("ellipse")},stroke(){},moveTo(){},lineTo(){},closePath(){},fill(){art.push("polygon")}};
 const canvas = {getContext(){return ctx}};
 class Vector3 {
   constructor(...v){this.v=v}
@@ -25,11 +26,14 @@ for(const type of ["UH60","MH6","unknown"]){
   labels.length=0; C.draw("cockpit",type,data);
   assert.ok(labels.some(s=>s.includes("CABINA SIMULATA")));
   assert.ok(labels.some(s=>s.includes("42 KT")&&s.includes("123 FT")));
+  assert.equal(art.includes("ellipse"),type==="MH6");
+  assert.equal(art.includes("polygon"),type==="UH60"||type==="MH6");
   labels.length=0; C.draw("helmet",type,data);
-  assert.ok(labels.some(s=>s.includes(type)));
+  assert.ok(labels.some(s=>s.includes(({UH60:"UH-60M Black Hawk",MH6:"MH-6 Little Bird"})[type]||type)));
   assert.ok(!labels.some(s=>s.includes("F-16")));
   labels.length=0; C.draw("cockpit",type,{...data,hasInterior:true});
   assert.equal(labels.length,0,"actual interior must not have generic panel");
+  assert.equal(art.length,0,"actual interior must not have decorative cabin overlay");
 }
 assert.ok(C.cameraEye(root,"F16"),"existing mapped aircraft still works");
 labels.length=0; const before=clears; C.draw("chase","UH60",{hasInterior:false});
