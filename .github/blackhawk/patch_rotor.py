@@ -17,13 +17,13 @@ def patch(a,b):
 
 fleet='    A380:{nome:'
 patch(fleet,'''    UH60:{nome:"CENTURION UH-60 · elicottero",icona:"uh60-centurion",
-      rotorcraft:true,noEject:true,m:9500,fuel:1650,
+      rotorcraft:true,noEject:true,blades:4,m:9500,fuel:1650,
       S:201,span:16.36,length:19.76,height:5.13,gearHeight:1.85,
       Tmil:0,Tab:0,cd0:.04,k:.07,cla:3,astall:20,amax:18,
       gmax:2.5,gneg:0,pmax:35,collectiveHover:.64,
       colpi:1200,cannone:"GAU-19/A .50 (ESSS)",carico:{AGM114:8}},
     MH6:{nome:"MH-6 Little Bird · volo ricreativo",icona:"mh6-centurion",
-      rotorcraft:true,nonArmato:true,noEject:true,
+      rotorcraft:true,nonArmato:true,noEject:true,blades:5,
       // Fictional arcade profile, not aircraft performance data.
       m:1000,fuel:100,S:20,span:8,length:9,height:3,gearHeight:1.4,
       Tmil:0,Tab:0,cd0:.04,k:.07,cla:3,astall:20,amax:18,
@@ -79,12 +79,13 @@ patch('''  function fisica6(dt){''',
 
 patch('''    if(S.cfg.aereo==="A380"&&!P.aTerra){const v=P.vel.normalize().multiplyScalar(232);P.vel.copy(v);S.thr=.73;P.pos.y=9750;}''',
 '''    if(S.cfg.aereo==="A380"&&!P.aTerra){const v=P.vel.normalize().multiplyScalar(232);P.vel.copy(v);S.thr=.73;P.pos.y=9750;}
-    if(P.A.rotorcraft){
+    // partenza() runs before creaGiocatore(): P.A is not set yet, read the selected aircraft.
+    {const RA=AEREI[S.cfg.aereo];if(RA&&RA.rotorcraft){
       P.rotorSim=null;
       P.carrello=true;P.vel.set(0,0,0);
-      if(!P.aTerra){P.pos.y=quotaSuolo(P.pos.x,P.pos.z)+120;S.thr=P.A.collectiveHover;}
-      else {P.pos.y=S.pista.y+P.A.gearHeight;S.thr=.32;}
-    }''')
+      if(!P.aTerra){P.pos.y=quotaSuolo(P.pos.x,P.pos.z)+120;S.thr=RA.collectiveHover;}
+      else {P.pos.y=S.pista.y+RA.gearHeight;S.thr=.32;}
+    }}''')
 
 # Free Flight should animate rotor nodes on the exact CENTURION GLB loaded
 # from modelli/uh60-centurion.glb while retaining the separate Sketchfab preview.
@@ -108,6 +109,22 @@ patch('''        if(P.obj.userData.droneAnim)P.obj.userData.droneAnim(dtR,S.t);'
           if(r.main&&["x","y","z"].includes(mainAxis))r.main.rotation[mainAxis]+=dtR*27*rpm;
           if(r.tail&&["x","y","z"].includes(tailAxis))r.tail.rotation[tailAxis]+=dtR*135*rpm;
         }''')
+
+# Rotorcraft sound follows the same rotor RPM that spins the rotor meshes: level and
+# brightness scale with RPM and a blade-passage modulation (blades x RPM) gives the beat.
+# Jets keep the original engine sound unchanged.
+patch('''    const eng = on ? 0.12 + 0.35 * P.spinta + 0.25 * P.ab : 0; a.gm.gain.setTargetAtTime(eng * 0.6, t, 0.1); a.lp.frequency.setTargetAtTime(250 + 900 * P.spinta + 1500 * P.ab + P.V * 1.2, t, 0.1);''',
+'''    if (P.A && P.A.rotorcraft) {
+      const rpm = on && P.rotorSim ? P.rotorSim.rpm : 0, blades = P.A.blades || 4;
+      const eng = on ? (0.10 + 0.22 * P.spinta) * rpm : 0, hz = blades * 27 * rpm / (2 * Math.PI);
+      if (!a.rotLfo) { a.rotLfo = a.ctx.createOscillator(); a.rotLfo.type = "sine"; a.rotDepth = a.ctx.createGain(); a.rotDepth.gain.value = 0; a.rotLfo.connect(a.rotDepth); a.rotDepth.connect(a.gm.gain); a.rotLfo.start(); }
+      a.rotLfo.frequency.setTargetAtTime(Math.max(1, hz), t, 0.1); a.rotDepth.gain.setTargetAtTime(eng * 0.6 * 0.4, t, 0.1);
+      a.gm.gain.setTargetAtTime(eng * 0.6, t, 0.1); a.lp.frequency.setTargetAtTime(160 + 520 * rpm + 260 * P.spinta * rpm, t, 0.1);
+      window.CENTURION_HELI_AUDIO = { rpm, gain: eng * 0.6, bladeHz: hz, depth: eng * 0.6 * 0.4 };
+    } else {
+    if (a.rotDepth) a.rotDepth.gain.setTargetAtTime(0, t, 0.05);
+    const eng = on ? 0.12 + 0.35 * P.spinta + 0.25 * P.ab : 0; a.gm.gain.setTargetAtTime(eng * 0.6, t, 0.1); a.lp.frequency.setTargetAtTime(250 + 900 * P.spinta + 1500 * P.ab + P.V * 1.2, t, 0.1);
+    }''')
 
 # No artificial stall warnings for a rotorcraft hovering below 75 m/s.
 patch('''(P.V < 75 && P.agl > 30)''',
