@@ -92,12 +92,12 @@
       pitch:threeD?(view==="cockpit"?68:56):0,
       roll:threeD?-state.bank*12:0};
   }
-  function pilotInput(controls,pad){
-    const dead=n=>Number.isFinite(n)&&Math.abs(n)>.18?clamp(n,-1,1):0;
+  function pilotInput(controls,drag={}){
+    const axis=n=>Number.isFinite(n)?clamp(n,-1,1):0;
     return {moving:controls.moving,
-      turn:clamp((controls.right?1:0)-(controls.left?1:0)+dead(pad?.axes?.[0]),-1,1),
-      climb:clamp((controls.up?1:0)-(controls.down?1:0)-dead(pad?.axes?.[1]),-1,1),
-      throttle:clamp((controls.more?1:0)-(controls.less?1:0)+dead(pad?.buttons?.[7]?.value)-dead(pad?.buttons?.[6]?.value),-1,1)};
+      turn:clamp((controls.right?1:0)-(controls.left?1:0)+axis(drag.turn),-1,1),
+      climb:clamp((controls.up?1:0)-(controls.down?1:0)+axis(drag.climb),-1,1),
+      throttle:(controls.more?1:0)-(controls.less?1:0)};
   }
   // Count actual map render events, not requestAnimationFrame callbacks.
   function sampleRender(sample,now){
@@ -136,9 +136,9 @@
       '<div class="italia-tools"><button type="button" data-action="rome" disabled>Roma</button><button type="button" data-action="italy" disabled>Tutta Italia</button>'+
       '<button type="button" data-action="satellite" aria-pressed="true" disabled>Satellite</button><button type="button" data-action="cartography" aria-pressed="false" disabled>Cartografia</button><button type="button" data-action="pitch" aria-pressed="true" disabled>3D</button><button type="button" data-action="quality" aria-pressed="true" disabled>ULTRA</button><button type="button" data-action="native8k" aria-pressed="false" disabled>8K PC</button><span class="italia-render-stats" aria-label="Risoluzione e fotogrammi di rendering">FPS: —</span></div>'+
       '<div class="italia-stage"><div class="italia-map" aria-label="Mappa geografica"></div>'+(flight?
-      '<div class="italia-pilot" data-view="chase" hidden><div class="italia-weather" hidden></div><svg class="italia-plane" viewBox="0 0 300 125" aria-hidden="true"><defs><linearGradient id="italia-metal" x2="0" y2="1"><stop stop-color="#f8fcff"/><stop offset="1" stop-color="#778da1"/></linearGradient></defs><path d="M142 32L18 76 9 86 136 77 132 102 105 112 106 117 150 110 194 117 195 112 168 102 164 77 291 86 282 76 158 32 156 14 150 5 144 14Z" fill="url(#italia-metal)" stroke="#334655" stroke-width="2"/><path d="M145 33L155 33 157 51 143 51Z" fill="#284c62"/><path d="M150 76V110" stroke="#285b8c" stroke-width="5"/><path d="M40 77L78 69M222 69L260 77" stroke="#285b8c" stroke-width="5"/></svg><div class="italia-cockpit" aria-hidden="true"><i></i><i></i><div class="italia-dashboard"></div></div><div class="italia-instruments" aria-label="Indicatori arcade"><span>SPINTA <b data-gauge="power">55%</b></span><span>VELOCITÀ <b data-gauge="speed">0%</b></span><span>QUOTA <b data-gauge="height">45%</b></span><span>ASSETTO <b data-gauge="bank">0%</b></span></div></div>':'')+'</div>'+
-      (flight?'<div class="italia-flight" aria-label="Controlli del pilotaggio arcade"><button data-action="left" type="button" disabled aria-label="Vira a sinistra">◀</button><button data-action="right" type="button" disabled aria-label="Vira a destra">▶</button><button data-action="up" type="button" disabled aria-label="Sali">▲</button><button data-action="down" type="button" disabled aria-label="Scendi">▼</button><button data-action="less" type="button" disabled aria-label="Riduci spinta">−</button><button data-action="more" type="button" disabled aria-label="Aumenta spinta">+</button><button data-action="moving" type="button" disabled aria-pressed="false">Avvia volo</button><button data-action="view" type="button" disabled aria-pressed="false">Abitacolo</button><button data-action="weather" type="button" disabled aria-pressed="false">Foschia</button><button data-action="reset" type="button" disabled>Riparti</button></div><p class="italia-flight-help">Frecce: virata e quota · +/−: spinta · Spazio: avvia/pausa · Gamepad standard: stick sinistro e grilletti. Indicatori simulati in percentuale; non strumentazione reale.</p>':'')+'<p class="italia-status" role="status">Caricamento mappa online…</p>'+
-      '<details><summary>Fonti e limiti della rappresentazione</summary><p>Pilotaggio civile arcade con velivolo grafico e visuale abitacolo schematica; indicatori relativi, non un modello aerodinamico, avionica, decollo o atterraggio fisico. Immagini satellitari storiche, terreno DEM, dettaglio effettivo secondo la risoluzione delle fonti. ULTRA e 8K PC aumentano la risoluzione del rendering e non aggiungono informazioni alle fotografie originali. 8K PC usa un buffer fino a 7680 × 4320: la dimensione effettiva dipende da proporzioni del riquadro, WebGL e GPU. Nessun limite FPS imposto dal modulo. Connessione necessaria; nessuna fotogrammetria degli edifici. '+credits.imagery+' · '+credits.elevation+' · <a href="https://openfreemap.org/">OpenFreeMap</a> / <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>.</p></details>';
+      '<div class="italia-pilot" data-view="chase" hidden><div class="italia-weather" hidden></div><div class="italia-hangar-model" hidden></div><svg class="italia-plane" viewBox="0 0 300 125" aria-hidden="true"><defs><linearGradient id="italia-metal" x2="0" y2="1"><stop stop-color="#f8fcff"/><stop offset="1" stop-color="#778da1"/></linearGradient></defs><path d="M142 32L18 76 9 86 136 77 132 102 105 112 106 117 150 110 194 117 195 112 168 102 164 77 291 86 282 76 158 32 156 14 150 5 144 14Z" fill="url(#italia-metal)" stroke="#334655" stroke-width="2"/><path d="M145 33L155 33 157 51 143 51Z" fill="#284c62"/><path d="M150 76V110" stroke="#285b8c" stroke-width="5"/><path d="M40 77L78 69M222 69L260 77" stroke="#285b8c" stroke-width="5"/></svg><div class="italia-cockpit" aria-hidden="true"><i></i><i></i><div class="italia-dashboard"></div></div><div class="italia-instruments" aria-label="Indicatori arcade"><span>SPINTA <b data-gauge="power">55%</b></span><span>VELOCITÀ <b data-gauge="speed">0%</b></span><span>QUOTA <b data-gauge="height">45%</b></span><span>ASSETTO <b data-gauge="bank">0%</b></span></div></div><div class="italia-steering" hidden aria-hidden="true"></div>':'')+'</div>'+
+      (flight?'<div class="italia-flight" aria-label="Controlli del pilotaggio arcade"><label>Velivolo <select data-action="aircraft" disabled><option>Caricamento hangar…</option></select></label><label>Spinta <input data-action="power" type="range" min="0" max="100" step="1" value="55" disabled aria-label="Spinta simulata"></label><button data-action="moving" type="button" disabled aria-pressed="false">Avvia volo</button><button data-action="view" type="button" disabled aria-pressed="false">Abitacolo</button><button data-action="weather" type="button" disabled aria-pressed="false">Foschia</button><button data-action="reset" type="button" disabled>Riparti</button></div><p class="italia-flight-help">Trascina sulla visuale per virare e salire/scendere, oppure usa le frecce. Spinta con cursore o +/−. Nessun pad o armamento.</p><p class="italia-model-credit" role="status">Catalogo hangar in caricamento…</p>':'')+'<p class="italia-status" role="status">Caricamento mappa online…</p>'+
+      '<details><summary>Fonti e limiti della rappresentazione</summary><p>Pilotaggio arcade senza sistemi di armamento, con modelli visivi hangar e abitacolo schematico. I modelli mantengono le licenze originali; eventuali armamenti incorporati nella geometria non separabile possono restare visibili. Indicatori relativi, non un modello aerodinamico, avionica, decollo o atterraggio fisico. Immagini satellitari storiche, terreno DEM, dettaglio effettivo secondo la risoluzione delle fonti. ULTRA e 8K PC aumentano la risoluzione del rendering e non aggiungono informazioni alle fotografie originali. 8K PC usa un buffer fino a 7680 × 4320: la dimensione effettiva dipende da proporzioni del riquadro, WebGL e GPU. Nessun limite FPS imposto dal modulo. Connessione necessaria; nessuna fotogrammetria degli edifici. '+credits.imagery+' · '+credits.elevation+' · <a href="https://openfreemap.org/">OpenFreeMap</a> / <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>.</p></details>';
     const get=a=>dialog.querySelector('[data-action="'+a+'"]');
     const status=dialog.querySelector(".italia-status");
     const focus=document.activeElement;
@@ -168,9 +168,10 @@
     }
     const controls={moving:false,left:false,right:false,up:false,down:false,more:false,less:false};
     const keys={ArrowLeft:"left",ArrowRight:"right",ArrowUp:"up",ArrowDown:"down","+":"more","=":"more","-":"less"};
-    const overlay=dialog.querySelector(".italia-pilot");
-    let pilot=newPilot(),view="chase",frame=0,previous=null;
-    const clearInput=()=>{for(const k of Object.values(keys))controls[k]=false;};
+    const overlay=dialog.querySelector(".italia-pilot"),steering=dialog.querySelector(".italia-steering");
+    const drag={turn:0,climb:0};
+    let pointer=null,display=null,pilot=newPilot(),view="chase",frame=0,previous=null;
+    const clearInput=()=>{for(const k of Object.values(keys))controls[k]=false;pointer=null;drag.turn=drag.climb=0;};
     function gauges(){
       if(!overlay)return;
       for(const [k,v] of Object.entries(pilot)){
@@ -178,10 +179,14 @@
         const text=Math.round(v*100)+"%";if(el.textContent!==text)el.textContent=text;
       }
       overlay.style.setProperty("--italia-bank",pilot.bank*18+"deg");
+      const power=get("power"),value=String(Math.round(pilot.power*100));
+      if(power.value!==value)power.value=value;
+      if(view==="chase"&&!overlay.hidden)display?.render(pilot.bank);
     }
     function moving(value){
       controls.moving=!!value;
-      if(flight){const b=get("moving");b.textContent=value?"Pausa volo":"Avvia volo";b.setAttribute("aria-pressed",String(!!value));}
+      if(!value)clearInput();
+      if(flight){const b=get("moving");b.textContent=value?"Pausa volo":"Avvia volo";b.setAttribute("aria-pressed",String(!!value));steering.hidden=!value;}
       if(value&&map){pilot.height=clamp((13-map.getZoom()+(view==="cockpit"?.45:0))/6,0,1);overlay.hidden=false;}
     }
     function pause(){clearInput();moving(false);pilot.speed=0;pilot.bank=0;previous=null;gauges();}
@@ -189,9 +194,7 @@
     function tick(now){
       if(closed||!map)return;
       if(previous!==null&&!document.hidden){
-        const gamepads=navigator.getGamepads?.();
-        const pad=gamepads&&Array.from(gamepads).find(p=>p?.connected&&p.mapping==="standard");
-        const input=pilotInput(controls,controls.moving?pad:null);
+        const input=pilotInput(controls,drag);
         const dt=clamp((now-previous)/1000,0,.05);
         pilot=pilotStep(pilot,input,dt);
         if(controls.moving){
@@ -209,7 +212,7 @@
     get("close").addEventListener("click",()=>dialog.close());
     dialog.addEventListener("close",()=>{
       closed=true;cancelAnimationFrame(frame);document.removeEventListener("visibilitychange",onVisibility);window.removeEventListener("blur",onBlur);window.removeEventListener("resize",applyQuality);
-      if(map){map.remove();map=null;}dialog.remove();focus?.focus?.();
+      display?.close();if(map){map.remove();map=null;}dialog.remove();focus?.focus?.();
     },{once:true});
     document.body.appendChild(dialog);dialog.showModal();
     try{
@@ -256,17 +259,34 @@
           const fog=overlay.querySelector(".italia-weather");fog.hidden=!fog.hidden;
           get("weather").setAttribute("aria-pressed",String(!fog.hidden));
         });
-        for(const key of ["left","right","up","down","more","less"]){
-          const button=get(key);
-          button.addEventListener("pointerdown",e=>{e.preventDefault();button.setPointerCapture?.(e.pointerId);controls[key]=true;});
-          for(const event of ["pointerup","pointercancel","lostpointercapture"])button.addEventListener(event,()=>{controls[key]=false;});
-          button.addEventListener("click",e=>{if(e.detail!==0)return;
-            if(key==="more"||key==="less")pilot.power=clamp(pilot.power+(key==="more"?.05:-.05),0,1);
-            else if(key==="up"||key==="down"){pilot.height=clamp(pilot.height+(key==="up"?.03:-.03),0,1);map.jumpTo(pilotCamera(pilot,view,threeD));}
-            else map.jumpTo({bearing:map.getBearing()+(key==="left"?-5:5)});
-            gauges();
-          });
-        }
+        const select=get("aircraft"),credit=dialog.querySelector(".italia-model-credit"),fleet=window.CENTURION_ITALIA_FLEET;
+        if(fleet){
+          display=fleet.display(overlay.querySelector(".italia-hangar-model"),credit,overlay.querySelector(".italia-plane"));
+          fleet.catalog().then(entries=>{
+            if(closed)return;
+            select.replaceChildren();
+            for(const entry of entries){
+              const option=document.createElement("option");option.value=entry.id;option.textContent=entry.name+(entry.unavailable?" · richiede GLB":"");option.disabled=!!entry.unavailable;select.appendChild(option);
+            }
+            function change(){const entry=entries.find(x=>x.id===select.value&&!x.unavailable);if(entry)display.select(entry);}
+            select.value=(entries.find(x=>x.id==="a380"&&!x.unavailable)||entries.find(x=>!x.unavailable))?.id||"";
+            select.disabled=false;select.addEventListener("change",change);change();
+          }).catch(()=>{credit.textContent="Catalogo non disponibile · visuale generica";});
+        }else credit.textContent="Catalogo non disponibile · visuale generica";
+        get("power").addEventListener("input",e=>{pilot.power=clamp(Number(e.target.value)/100,0,1);gauges();});
+        steering.addEventListener("pointerdown",e=>{
+          if(!controls.moving||pointer)return;
+          pointer={id:e.pointerId,x:e.clientX,y:e.clientY};steering.setPointerCapture?.(e.pointerId);e.preventDefault();
+        });
+        steering.addEventListener("pointermove",e=>{
+          if(!pointer||pointer.id!==e.pointerId)return;
+          const range=Math.max(50,Math.min(140,steering.clientWidth*.25));
+          drag.turn=clamp((e.clientX-pointer.x)/range,-1,1);
+          drag.climb=clamp((pointer.y-e.clientY)/range,-1,1);
+        });
+        for(const event of ["pointerup","pointercancel","lostpointercapture"])steering.addEventListener(event,e=>{
+          if(pointer?.id===e.pointerId){pointer=null;drag.turn=drag.climb=0;}
+        });
         dialog.addEventListener("keydown",e=>{
           if(e.target?.closest?.("input,textarea,select")||e.altKey||e.ctrlKey||e.metaKey)return;
           if(keys[e.key]){e.preventDefault();e.stopPropagation();controls[keys[e.key]]=true;}
@@ -275,7 +295,7 @@
         dialog.addEventListener("keyup",e=>{if(keys[e.key]){e.stopPropagation();controls[keys[e.key]]=false;}});
         document.addEventListener("visibilitychange",onVisibility);
         window.addEventListener("blur",onBlur);
-        for(const name of ["left","right","up","down","more","less","moving","view","weather","reset"])get(name).disabled=false;
+        for(const name of ["power","moving","view","weather","reset"])get(name).disabled=false;
         get("moving").focus();
         frame=requestAnimationFrame(tick);
       }
