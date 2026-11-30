@@ -77,7 +77,7 @@ function show(freeOnly=false){
  if(freeOnly&&window.CENTURION_ITALIA_HD){
   const card=document.createElement("div");card.id="italia-hd-free";
   card.style.cssText="background:#15273c;border:1px solid #466784;border-radius:14px;padding:16px";
-  card.innerHTML='<h3>ITALIA HD · Tutta Italia</h3><p>Sorvolo panoramico civile, Roma come partenza, terreno 3D e caricamento progressivo.</p>';
+  card.innerHTML='<h3>ITALIA HD · Tutta Italia</h3><p>Pilotaggio civile arcade, visuale abitacolo ed esterna, Roma come partenza e terreno 3D.</p>';
   const b=document.createElement("button");b.textContent="Volo libero · Italia HD";
   b.style.cssText="background:#166387;color:white;border:1px solid #6b96b4;padding:12px;border-radius:9px;font-weight:700;cursor:pointer";
   b.onclick=()=>{

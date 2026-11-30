@@ -139,3 +139,26 @@ test("home puts Italy immediately after Free Flight and before Helicopter Arcade
   assert.deepEqual(items.map(x=>x.id),["btn-volo-splash","btn-italia-hd","btn-heli-arcade"]);
   items[1].click();assert.equal(opened,1);
 });
+
+test("arcade pilot controls are bounded and deterministic; pause cannot climb",()=>{
+  let s=it.newPilot();
+  for(let i=0;i<200;i++)s=it.pilotStep(s,{moving:true,throttle:1,climb:1,turn:1},.05);
+  assert.equal(s.power,1);assert.equal(s.height,1);assert.ok(s.speed>.99);assert.ok(s.bank>.99);
+  for(let i=0;i<200;i++)s=it.pilotStep(s,{moving:true,throttle:-1,climb:-1,turn:-1},.05);
+  assert.equal(s.power,0);assert.ok(s.speed<.001);assert.ok(s.bank<-.99);
+  const a=it.pilotStep(s,{moving:false,climb:1},.05);
+  assert.equal(a.height,s.height);
+  assert.deepEqual(it.pilotStep(s,{moving:true,climb:1},NaN),s);
+  assert.deepEqual(it.pilotStep(s,{moving:true,climb:1},10),it.pilotStep(s,{moving:true,climb:1},.05));
+});
+test("pilot view changes camera only, with bounded pitch and roll",()=>{
+  const s={...it.newPilot(),bank:1};
+  const a=it.pilotCamera(s,"chase",true),b=it.pilotCamera(s,"cockpit",true),c=it.pilotCamera(s,"cockpit",false);
+  assert.ok(b.pitch>a.pitch&&b.pitch<=70);assert.ok(b.zoom>a.zoom);
+  assert.equal(a.roll,-12);assert.equal(c.roll,0);assert.equal(c.pitch,0);
+});
+test("keyboard and standard gamepad inputs share bounded normalized axes",()=>{
+  assert.deepEqual(it.pilotInput({moving:true,right:true,up:true,more:true},{axes:[.5,-.5],buttons:[]}),{moving:true,turn:1,climb:1,throttle:1});
+  assert.deepEqual(it.pilotInput({moving:false},{axes:[.05,NaN],buttons:[]}),{moving:false,turn:0,climb:0,throttle:0});
+  assert.equal(it.pilotInput({moving:true},{axes:[-.8,.6],buttons:[0,0,0,0,0,0,{value:.9},{value:.1}]}).throttle,-.9);
+});

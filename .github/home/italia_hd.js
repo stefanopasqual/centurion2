@@ -75,6 +75,30 @@
     if(turn)map.jumpTo({bearing:map.getBearing()+turn*45*t});
     if(controls.moving)map.panBy([0,-140*t],{duration:0});
   }
+  // Fictional arcade pilot state: normalized visual controls, not aircraft performance or navigation data.
+  const clamp=(n,lo,hi)=>Math.max(lo,Math.min(hi,n));
+  function newPilot(){return {power:.55,speed:0,height:.45,bank:0};}
+  function pilotStep(state,input,dt){
+    const t=clamp(Number.isFinite(dt)?dt:0,0,.05);
+    const axis=k=>clamp(Number.isFinite(input[k])?input[k]:0,-1,1);
+    const power=clamp(state.power+axis("throttle")*.5*t,0,1);
+    const speed=state.speed+(input.moving?power-state.speed:-state.speed)*Math.min(1,2.4*t);
+    const height=clamp(state.height+(input.moving?axis("climb")*speed*.30*t:0),0,1);
+    const bank=state.bank+(axis("turn")-state.bank)*Math.min(1,4*t);
+    return {power,speed,height,bank};
+  }
+  function pilotCamera(state,view,threeD){
+    return {zoom:13-6*state.height+(view==="cockpit"?.45:0),
+      pitch:threeD?(view==="cockpit"?68:56):0,
+      roll:threeD?-state.bank*12:0};
+  }
+  function pilotInput(controls,pad){
+    const dead=n=>Number.isFinite(n)&&Math.abs(n)>.18?clamp(n,-1,1):0;
+    return {moving:controls.moving,
+      turn:clamp((controls.right?1:0)-(controls.left?1:0)+dead(pad?.axes?.[0]),-1,1),
+      climb:clamp((controls.up?1:0)-(controls.down?1:0)-dead(pad?.axes?.[1]),-1,1),
+      throttle:clamp((controls.more?1:0)-(controls.less?1:0)+dead(pad?.buttons?.[7]?.value)-dead(pad?.buttons?.[6]?.value),-1,1)};
+  }
   // Count actual map render events, not requestAnimationFrame callbacks.
   function sampleRender(sample,now){
     if(sample.start===null||now-sample.last>1500||now<sample.last){
@@ -85,7 +109,7 @@
     if(elapsed>=1000){sample.fps=Math.round(sample.count*1000/elapsed);sample.start=now;sample.count=0;}
     return sample.fps;
   }
-  const api={config,satelliteStyle,withTerrain,selectStyle,cameraStep,qualityProfile,can8k,sampleRender,ROME,ITALY};
+  const api={config,satelliteStyle,withTerrain,selectStyle,cameraStep,qualityProfile,can8k,sampleRender,newPilot,pilotStep,pilotCamera,pilotInput,ROME,ITALY};
   if(typeof module!=="undefined"&&module.exports)module.exports=api;
   if(typeof window==="undefined")return;
   async function openHome({flight=false}={}){
@@ -107,12 +131,14 @@
       link.id="centurion-maplibre-css";link.rel="stylesheet";link.href=CSS;document.head.appendChild(link);
     }
     const dialog=document.createElement("dialog");dialog.id="centurion-italia-hd";
-    dialog.setAttribute("aria-label",flight?"Italia HD, sorvolo ricreativo":"Italia HD, esplorazione geografica");
+    dialog.setAttribute("aria-label",flight?"Italia HD, pilotaggio civile arcade":"Italia HD, esplorazione geografica");
     dialog.innerHTML='<header><strong>ITALIA HD · '+(flight?'VOLO LIBERO RICREATIVO':'ESPLORAZIONE 3D')+'</strong><button type="button" data-action="close">Chiudi Italia HD</button></header>'+
       '<div class="italia-tools"><button type="button" data-action="rome" disabled>Roma</button><button type="button" data-action="italy" disabled>Tutta Italia</button>'+
       '<button type="button" data-action="satellite" aria-pressed="true" disabled>Satellite</button><button type="button" data-action="cartography" aria-pressed="false" disabled>Cartografia</button><button type="button" data-action="pitch" aria-pressed="true" disabled>3D</button><button type="button" data-action="quality" aria-pressed="true" disabled>ULTRA</button><button type="button" data-action="native8k" aria-pressed="false" disabled>8K PC</button><span class="italia-render-stats" aria-label="Risoluzione e fotogrammi di rendering">FPS: —</span></div>'+
-      '<div class="italia-map" aria-label="Mappa geografica"></div>'+(flight?'<div class="italia-flight" aria-label="Controlli del sorvolo"><button data-action="left" type="button" disabled aria-label="Ruota a sinistra">◀</button><button data-action="moving" type="button" disabled aria-pressed="false">Avvia sorvolo</button><button data-action="right" type="button" disabled aria-label="Ruota a destra">▶</button><button data-action="near" type="button" disabled aria-label="Avvicina la visuale">+</button><button data-action="far" type="button" disabled aria-label="Allontana la visuale">−</button></div><p class="italia-flight-help">Frecce sinistra/destra o pulsanti premuti · Spazio avvia/pausa · +/− zoom. Visuale panoramica, non simulazione fisica.</p>':'')+'<p class="italia-status" role="status">Caricamento mappa online…</p>'+
-      '<details><summary>Fonti e limiti della rappresentazione</summary><p>Esplorazione geografica civile con sorvolo panoramico; nessun modello di volo o avionica. Immagini satellitari storiche, terreno DEM, dettaglio effettivo secondo la risoluzione delle fonti. ULTRA e 8K PC aumentano la risoluzione del rendering e non aggiungono informazioni alle fotografie originali. 8K PC usa un buffer fino a 7680 × 4320: la dimensione effettiva dipende da proporzioni del riquadro, WebGL e GPU. Nessun limite FPS imposto dal modulo. Connessione necessaria; nessuna fotogrammetria degli edifici. '+credits.imagery+' · '+credits.elevation+' · <a href="https://openfreemap.org/">OpenFreeMap</a> / <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>.</p></details>';
+      '<div class="italia-stage"><div class="italia-map" aria-label="Mappa geografica"></div>'+(flight?
+      '<div class="italia-pilot" data-view="chase" hidden><div class="italia-weather" hidden></div><svg class="italia-plane" viewBox="0 0 300 125" aria-hidden="true"><defs><linearGradient id="italia-metal" x2="0" y2="1"><stop stop-color="#f8fcff"/><stop offset="1" stop-color="#778da1"/></linearGradient></defs><path d="M142 32L18 76 9 86 136 77 132 102 105 112 106 117 150 110 194 117 195 112 168 102 164 77 291 86 282 76 158 32 156 14 150 5 144 14Z" fill="url(#italia-metal)" stroke="#334655" stroke-width="2"/><path d="M145 33L155 33 157 51 143 51Z" fill="#284c62"/><path d="M150 76V110" stroke="#285b8c" stroke-width="5"/><path d="M40 77L78 69M222 69L260 77" stroke="#285b8c" stroke-width="5"/></svg><div class="italia-cockpit" aria-hidden="true"><i></i><i></i><div class="italia-dashboard"></div></div><div class="italia-instruments" aria-label="Indicatori arcade"><span>SPINTA <b data-gauge="power">55%</b></span><span>VELOCITÀ <b data-gauge="speed">0%</b></span><span>QUOTA <b data-gauge="height">45%</b></span><span>ASSETTO <b data-gauge="bank">0%</b></span></div></div>':'')+'</div>'+
+      (flight?'<div class="italia-flight" aria-label="Controlli del pilotaggio arcade"><button data-action="left" type="button" disabled aria-label="Vira a sinistra">◀</button><button data-action="right" type="button" disabled aria-label="Vira a destra">▶</button><button data-action="up" type="button" disabled aria-label="Sali">▲</button><button data-action="down" type="button" disabled aria-label="Scendi">▼</button><button data-action="less" type="button" disabled aria-label="Riduci spinta">−</button><button data-action="more" type="button" disabled aria-label="Aumenta spinta">+</button><button data-action="moving" type="button" disabled aria-pressed="false">Avvia volo</button><button data-action="view" type="button" disabled aria-pressed="false">Abitacolo</button><button data-action="weather" type="button" disabled aria-pressed="false">Foschia</button><button data-action="reset" type="button" disabled>Riparti</button></div><p class="italia-flight-help">Frecce: virata e quota · +/−: spinta · Spazio: avvia/pausa · Gamepad standard: stick sinistro e grilletti. Indicatori simulati in percentuale; non strumentazione reale.</p>':'')+'<p class="italia-status" role="status">Caricamento mappa online…</p>'+
+      '<details><summary>Fonti e limiti della rappresentazione</summary><p>Pilotaggio civile arcade con velivolo grafico e visuale abitacolo schematica; indicatori relativi, non un modello aerodinamico, avionica, decollo o atterraggio fisico. Immagini satellitari storiche, terreno DEM, dettaglio effettivo secondo la risoluzione delle fonti. ULTRA e 8K PC aumentano la risoluzione del rendering e non aggiungono informazioni alle fotografie originali. 8K PC usa un buffer fino a 7680 × 4320: la dimensione effettiva dipende da proporzioni del riquadro, WebGL e GPU. Nessun limite FPS imposto dal modulo. Connessione necessaria; nessuna fotogrammetria degli edifici. '+credits.imagery+' · '+credits.elevation+' · <a href="https://openfreemap.org/">OpenFreeMap</a> / <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>.</p></details>';
     const get=a=>dialog.querySelector('[data-action="'+a+'"]');
     const status=dialog.querySelector(".italia-status");
     const focus=document.activeElement;
@@ -140,17 +166,40 @@
       b.title=b.disabled?"8K non disponibile per questo dispositivo":"Rendering fino a 7680 × 4320, nessun limite FPS software";
       updateStats();
     }
-    const controls={moving:false,left:false,right:false};
-    let frame=0,previous=null;
-    const clearTurn=()=>{controls.left=false;controls.right=false;};
+    const controls={moving:false,left:false,right:false,up:false,down:false,more:false,less:false};
+    const keys={ArrowLeft:"left",ArrowRight:"right",ArrowUp:"up",ArrowDown:"down","+":"more","=":"more","-":"less"};
+    const overlay=dialog.querySelector(".italia-pilot");
+    let pilot=newPilot(),view="chase",frame=0,previous=null;
+    const clearInput=()=>{for(const k of Object.values(keys))controls[k]=false;};
+    function gauges(){
+      if(!overlay)return;
+      for(const [k,v] of Object.entries(pilot)){
+        const el=overlay.querySelector('[data-gauge="'+k+'"]');
+        const text=Math.round(v*100)+"%";if(el.textContent!==text)el.textContent=text;
+      }
+      overlay.style.setProperty("--italia-bank",pilot.bank*18+"deg");
+    }
     function moving(value){
       controls.moving=!!value;
-      if(flight){const b=get("moving");b.textContent=value?"Pausa sorvolo":"Avvia sorvolo";b.setAttribute("aria-pressed",String(!!value));}
+      if(flight){const b=get("moving");b.textContent=value?"Pausa volo":"Avvia volo";b.setAttribute("aria-pressed",String(!!value));}
+      if(value&&map){pilot.height=clamp((13-map.getZoom()+(view==="cockpit"?.45:0))/6,0,1);overlay.hidden=false;}
     }
-    function pause(){clearTurn();moving(false);previous=null;}
+    function pause(){clearInput();moving(false);pilot.speed=0;pilot.bank=0;previous=null;gauges();}
+    function resetPilot(){pause();pilot=newPilot();overlay.hidden=false;map.jumpTo({center:[...ROME],bearing:0,...pilotCamera(pilot,view,threeD)});gauges();}
     function tick(now){
       if(closed||!map)return;
-      if(previous!==null&&!document.hidden)cameraStep(map,controls,(now-previous)/1000);
+      if(previous!==null&&!document.hidden){
+        const gamepads=navigator.getGamepads?.();
+        const pad=gamepads&&Array.from(gamepads).find(p=>p?.connected&&p.mapping==="standard");
+        const input=pilotInput(controls,controls.moving?pad:null);
+        const dt=clamp((now-previous)/1000,0,.05);
+        pilot=pilotStep(pilot,input,dt);
+        if(controls.moving){
+          map.jumpTo({bearing:map.getBearing()+pilot.bank*35*dt,...pilotCamera(pilot,view,threeD)});
+          if(pilot.speed>.001)map.panBy([0,-pilot.speed*230*dt],{duration:0});
+        }
+        gauges();
+      }
       previous=now;
       frame=requestAnimationFrame(tick);
     }
@@ -186,37 +235,47 @@
         get("satellite").setAttribute("aria-pressed",String(kind==="satellite"));
         get("cartography").setAttribute("aria-pressed",String(kind==="cartography"));
       }
-      get("rome").addEventListener("click",()=>{pause();map.jumpTo({center:[...ROME],zoom:10,pitch:threeD?55:0,bearing:0});});
-      get("italy").addEventListener("click",()=>{pause();map.fitBounds(ITALY,{padding:24,duration:0,pitch:0,bearing:0});});
+      get("rome").addEventListener("click",()=>{if(flight)resetPilot();else map.jumpTo({center:[...ROME],zoom:10,pitch:threeD?55:0,bearing:0,roll:0});});
+      get("italy").addEventListener("click",()=>{pause();if(overlay)overlay.hidden=true;map.fitBounds(ITALY,{padding:24,duration:0,pitch:0,bearing:0,roll:0});});
       get("satellite").addEventListener("click",()=>switchLayer("satellite"));
       get("cartography").addEventListener("click",()=>switchLayer("cartography"));
-      get("pitch").addEventListener("click",()=>{threeD=!threeD;get("pitch").setAttribute("aria-pressed",String(threeD));map.easeTo({pitch:threeD?55:0,duration:200});});
+      get("pitch").addEventListener("click",()=>{threeD=!threeD;get("pitch").setAttribute("aria-pressed",String(threeD));map.easeTo({pitch:threeD?(flight&&view==="cockpit"?68:55):0,roll:0,duration:200});});
       map.on("pitchend",()=>{threeD=map.getPitch()>0;get("pitch").setAttribute("aria-pressed",String(threeD));});
       for(const name of ["rome","italy","satellite","cartography","pitch","quality"])get(name).disabled=false;
       if(flight){
+        resetPilot();
         get("moving").addEventListener("click",()=>moving(!controls.moving));
-        for(const key of ["left","right"]){
+        get("reset").addEventListener("click",resetPilot);
+        get("view").addEventListener("click",()=>{
+          view=view==="chase"?"cockpit":"chase";overlay.hidden=false;overlay.dataset.view=view;
+          get("view").textContent=view==="cockpit"?"Esterna":"Abitacolo";
+          get("view").setAttribute("aria-pressed",String(view==="cockpit"));
+          map.jumpTo(pilotCamera(pilot,view,threeD));
+        });
+        get("weather").addEventListener("click",()=>{
+          const fog=overlay.querySelector(".italia-weather");fog.hidden=!fog.hidden;
+          get("weather").setAttribute("aria-pressed",String(!fog.hidden));
+        });
+        for(const key of ["left","right","up","down","more","less"]){
           const button=get(key);
           button.addEventListener("pointerdown",e=>{e.preventDefault();button.setPointerCapture?.(e.pointerId);controls[key]=true;});
           for(const event of ["pointerup","pointercancel","lostpointercapture"])button.addEventListener(event,()=>{controls[key]=false;});
-          button.addEventListener("click",e=>{if(e.detail===0)map.jumpTo({bearing:map.getBearing()+(key==="left"?-15:15)});});
+          button.addEventListener("click",e=>{if(e.detail!==0)return;
+            if(key==="more"||key==="less")pilot.power=clamp(pilot.power+(key==="more"?.05:-.05),0,1);
+            else if(key==="up"||key==="down"){pilot.height=clamp(pilot.height+(key==="up"?.03:-.03),0,1);map.jumpTo(pilotCamera(pilot,view,threeD));}
+            else map.jumpTo({bearing:map.getBearing()+(key==="left"?-5:5)});
+            gauges();
+          });
         }
-        get("near").addEventListener("click",()=>map.easeTo({zoom:Math.min(14,map.getZoom()+.5),duration:160}));
-        get("far").addEventListener("click",()=>map.easeTo({zoom:Math.max(4,map.getZoom()-.5),duration:160}));
         dialog.addEventListener("keydown",e=>{
-          if(e.target?.closest?.("button,input,textarea,select")&&e.key===" ")return;
-          if(e.key==="ArrowLeft"||e.key==="ArrowRight"){
-            e.preventDefault();e.stopPropagation();controls[e.key==="ArrowLeft"?"left":"right"]=true;
-          }else if(e.key===" "){
-            e.preventDefault();e.stopPropagation();if(!e.repeat)moving(!controls.moving);
-          }
+          if(e.target?.closest?.("input,textarea,select")||e.altKey||e.ctrlKey||e.metaKey)return;
+          if(keys[e.key]){e.preventDefault();e.stopPropagation();controls[keys[e.key]]=true;}
+          else if(e.key===" "&&!e.target?.closest?.("button")){e.preventDefault();e.stopPropagation();if(!e.repeat)moving(!controls.moving);}
         });
-        dialog.addEventListener("keyup",e=>{
-          if(e.key==="ArrowLeft"||e.key==="ArrowRight"){e.stopPropagation();controls[e.key==="ArrowLeft"?"left":"right"]=false;}
-        });
+        dialog.addEventListener("keyup",e=>{if(keys[e.key]){e.stopPropagation();controls[keys[e.key]]=false;}});
         document.addEventListener("visibilitychange",onVisibility);
         window.addEventListener("blur",onBlur);
-        for(const name of ["left","moving","right","near","far"])get(name).disabled=false;
+        for(const name of ["left","right","up","down","more","less","moving","view","weather","reset"])get(name).disabled=false;
         get("moving").focus();
         frame=requestAnimationFrame(tick);
       }

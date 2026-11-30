@@ -113,3 +113,21 @@ body.centurion-is-trainer #app:not(.hidden) #centurion-trainer-panel.is-open {di
 #centurion-italia-hd .italia-flight-help{font-size:11px;color:#c5dbe5;text-align:center;margin:0 6px}
 
 #centurion-italia-hd .italia-render-stats{align-self:center;font:12px ui-monospace,monospace;color:#c5dbe5;white-space:nowrap}
+
+/* Italy HD civil arcade display, separate from the simulator's military cockpits. */
+#centurion-italia-hd .italia-stage{position:relative;display:flex;flex:1;min-height:0;overflow:hidden}
+#centurion-italia-hd .italia-pilot{position:absolute;inset:0;pointer-events:none;overflow:hidden;--italia-bank:0deg}
+#centurion-italia-hd .italia-pilot[hidden],#centurion-italia-hd .italia-weather[hidden]{display:none}
+#centurion-italia-hd .italia-plane{position:absolute;left:50%;bottom:16%;width:clamp(125px,25%,310px);transform:translateX(-50%) rotate(var(--italia-bank));filter:drop-shadow(0 4px 8px #0008)}
+#centurion-italia-hd .italia-cockpit{display:none;position:absolute;inset:0;border-left:clamp(10px,2.5vw,36px) solid #25313b;border-right:clamp(10px,2.5vw,36px) solid #25313b;border-top:8px solid #25313b;border-radius:22% 22% 0 0;box-shadow:inset 0 0 0 2px #80909b66}
+#centurion-italia-hd .italia-cockpit i{position:absolute;top:0;width:5px;height:80%;background:linear-gradient(90deg,#17232c,#84949e,#25313b);left:20%;transform:rotate(-12deg);transform-origin:top}
+#centurion-italia-hd .italia-cockpit i+i{left:80%;transform:rotate(12deg)}
+#centurion-italia-hd .italia-dashboard{position:absolute;bottom:0;left:-4%;right:-4%;height:20%;border-radius:35% 35% 0 0;background:linear-gradient(#56626b 0%,#1b2731 18%,#101820 92%);border-top:3px solid #8e9ba4}
+#centurion-italia-hd .italia-pilot[data-view="cockpit"] .italia-plane{display:none}
+#centurion-italia-hd .italia-pilot[data-view="cockpit"] .italia-cockpit{display:block}
+#centurion-italia-hd .italia-weather{position:absolute;inset:0;background:linear-gradient(180deg,#c7dbe477 0%,#e0e8e43b 48%,transparent 84%)}
+#centurion-italia-hd .italia-instruments{position:absolute;left:50%;bottom:6%;transform:translateX(-50%);display:flex;gap:4px;max-width:95%;padding:5px;border:1px solid #a8c6ce88;border-radius:9px;background:#101d29e8;color:#b8cdd8;font:clamp(8px,1.3vw,12px) ui-monospace,monospace;text-align:center;white-space:nowrap}
+#centurion-italia-hd .italia-instruments span{padding:3px clamp(4px,1vw,12px)}
+#centurion-italia-hd .italia-instruments b{display:block;font-size:clamp(13px,2.1vw,23px);color:#92e7cc}
+#centurion-italia-hd .italia-flight{gap:4px;padding:5px}
+@media(max-width:600px){#centurion-italia-hd .italia-flight button{min-height:44px;padding:6px;min-width:40px}}
