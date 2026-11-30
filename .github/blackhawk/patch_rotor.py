@@ -4,7 +4,7 @@
 The original author preview at id 'uh60' is never modified.
 """
 from pathlib import Path
-import sys
+import json, struct, sys
 site=Path(sys.argv[1] if len(sys.argv)>1 else "extracted/site")
 volo=site/"js"/"volo.js"
 s=volo.read_text(encoding="utf-8")
@@ -22,6 +22,12 @@ patch(fleet,'''    UH60:{nome:"CENTURION UH-60 · elicottero",icona:"uh60-centur
       Tmil:0,Tab:0,cd0:.04,k:.07,cla:3,astall:20,amax:18,
       gmax:2.5,gneg:0,pmax:35,collectiveHover:.64,
       colpi:1200,cannone:"GAU-19/A .50 (ESSS)",carico:{AGM114:8}},
+    MH6:{nome:"MH-6 Little Bird · volo ricreativo",icona:"mh6-centurion",
+      rotorcraft:true,nonArmato:true,noEject:true,
+      // Fictional arcade profile, not aircraft performance data.
+      m:1000,fuel:100,S:20,span:8,length:9,height:3,gearHeight:1.4,
+      Tmil:0,Tab:0,cd0:.04,k:.07,cla:3,astall:20,amax:18,
+      gmax:2.5,gneg:0,pmax:35,collectiveHover:.64,colpi:0,cannone:"Nessuno",carico:{}},
     A380:{nome:''')
 
 patch('''    if(A.drone==="quad" || !P.aTerra)return fisica6(dt);''',
@@ -41,7 +47,7 @@ patch('''  function fisica6(dt){''',
       });
     }
     const sim=P.rotorSim;
-    const mass=Math.max(6500,A.m-A.fuel+P.fuel);
+    const mass=Math.max(100,A.m-A.fuel+P.fuel);
     const out=CENTURION_HELI_FDM.step(sim,dt,{
       collective:S.thr,roll:In.sx||0,pitch:In.sy||0,rudder:In.rud||0
     },{
@@ -65,19 +71,19 @@ patch('''  function fisica6(dt){''',
     P.aTerra=!!out.onGround;
     P.gMax=Math.max(P.gMax||0,P.nz);
     if(out.crashed){
-      return schianto(out.hardLanding?"Impatto verticale UH-60":
-        "Impatto orizzontale UH-60");
+      return schianto(out.hardLanding?"Impatto verticale elicottero":
+        "Impatto orizzontale elicottero");
     }
   }
   function fisica6(dt){''')
 
 patch('''    if(S.cfg.aereo==="A380"&&!P.aTerra){const v=P.vel.normalize().multiplyScalar(232);P.vel.copy(v);S.thr=.73;P.pos.y=9750;}''',
 '''    if(S.cfg.aereo==="A380"&&!P.aTerra){const v=P.vel.normalize().multiplyScalar(232);P.vel.copy(v);S.thr=.73;P.pos.y=9750;}
-    if(S.cfg.aereo==="UH60"){
+    if(P.A.rotorcraft){
       P.rotorSim=null;
       P.carrello=true;P.vel.set(0,0,0);
-      if(!P.aTerra){P.pos.y=quotaSuolo(P.pos.x,P.pos.z)+120;S.thr=.64;}
-      else {P.pos.y=S.pista.y+1.85;S.thr=.32;}
+      if(!P.aTerra){P.pos.y=quotaSuolo(P.pos.x,P.pos.z)+120;S.thr=P.A.collectiveHover;}
+      else {P.pos.y=S.pista.y+P.A.gearHeight;S.thr=.32;}
     }''')
 
 # Free Flight should animate rotor nodes on the exact CENTURION GLB loaded
@@ -89,16 +95,16 @@ patch('''        if(P.obj.userData.droneAnim)P.obj.userData.droneAnim(dtR,S.t);'
           if(!anim.uh60Rotors||(!anim.uh60Rotors.main&&!anim.uh60Rotors.tail)){
             let main=null,tail=null;
             P.obj.traverse(o=>{
-              if(o.name==="CENTURION_UH60_MAIN_ROTOR"||o.name==="ROTOR_MAIN")main=o;
-              if(o.name==="CENTURION_UH60_TAIL_ROTOR"||o.name==="ROTOR_TAIL")tail=o;
+              if(o.name==="CENTURION_UH60_MAIN_ROTOR"||o.name==="ROTOR_MAIN"||o.name==="rotor_main")main=o;
+              if(o.name==="CENTURION_UH60_TAIL_ROTOR"||o.name==="ROTOR_TAIL"||o.name==="rotor_tail")tail=o;
             });
             anim.uh60Rotors={main,tail};
           }
           const r=anim.uh60Rotors;
           const rpm=P.rotorSim?.rpm||0;
           // The artist GLB's rotor pivots specify their local spin axes.
-          const mainAxis=r.main?.userData?.centurionRotorAxis||"z";
-          const tailAxis=r.tail?.userData?.centurionRotorAxis||"y";
+          const mainAxis=r.main?.userData?.centurionRotorAxis||(r.main?.name==="rotor_main"?"y":"z");
+          const tailAxis=r.tail?.userData?.centurionRotorAxis||(r.tail?.name==="rotor_tail"?"z":"y");
           if(r.main&&["x","y","z"].includes(mainAxis))r.main.rotation[mainAxis]+=dtR*27*rpm;
           if(r.tail&&["x","y","z"].includes(tailAxis))r.tail.rotation[tailAxis]+=dtR*135*rpm;
         }''')
@@ -128,6 +134,26 @@ patch('''const lista = ["AIM120", "AIM9X", "GUN", "AGM65"]''', '''const lista = 
 patch('''if (arma === "AGM65") return { rmin: 900,''', '''if (arma === "AGM114") return { rmin: 500, rmax: clamp(7000 + 0.8 * Math.max(0, P.agl || h), 5000, 9000) }; if (arma === "AGM65") return { rmin: 900,''')
 patch('''S.arma !== "AGM65") return false;''', '''(S.arma !== "AGM65" && S.arma !== "AGM114")) return false;''')
 volo.write_text(s,encoding="utf-8")
+
+# Reuse the unarmed, attributed hangar asset; nose +X is rotated to +Z.
+little=site/"models"/"mh6-centurion.glb"
+with little.open("rb") as f:
+    magic,version,size=struct.unpack("<4sII",f.read(12))
+    assert magic==b"glTF" and version==2 and size==little.stat().st_size
+    length,tag=struct.unpack("<I4s",f.read(8))
+    assert tag==b"JSON"
+    model=json.loads(f.read(length))
+assert {"rotor_main","rotor_tail"} <= {n.get("name") for n in model["nodes"]}
+manifest=site/"modelli"/"manifest.json"
+models=json.loads(manifest.read_text(encoding="utf-8"))
+models["MH6"]={"file":"../models/mh6-centurion.glb","rot":[0,-90,0],
+    "lunghezza_m":9,"gear":"down","tint":False,
+    "autore":"Muhamad Mirza Arrafi","licenza":"CC BY 4.0",
+    "url":"https://sketchfab.com/3d-models/mh-6-little-bird-low-poly-d7068144bfeb4d91bde5d30755657d97"}
+manifest.write_text(json.dumps(models,indent=2),encoding="utf-8")
+assert (manifest.parent/models["MH6"]["file"]).is_file()
+assert 'MH6:{nome:' in s and 'rotorcraft:true,nonArmato:true,noEject:true' in s
+print("PASS MH6: unarmed free-flight entry, local attributed GLB and both rotor nodes")
 
 idx=site/"index.html";html=idx.read_text(encoding="utf-8")
 tag='<script src="js/heli_fdm.js"></script>'
