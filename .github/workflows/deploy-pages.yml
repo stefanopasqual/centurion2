@@ -449,6 +449,13 @@ jobs:
           node --check extracted/site/js/engine.js
           node --check extracted/site/js/volo.js
           node .github/radar/test_radar.cjs extracted/site
+      - name: Procedural HD cockpit (live instruments, overlay pass)
+        run: |
+          node --check .github/cockpit/cockpit_hd.js
+          python3 .github/cockpit/patch_cockpit_hd.py extracted/site
+          python3 -m py_compile .github/cockpit/patch_cockpit_hd.py
+          node --check extracted/site/js/cockpit_hd.js
+          node .github/cockpit/test_cockpit_hd.cjs extracted/site
       - name: Refresh offline cache for 3D hangar
         run: |
           # Force a fresh offline cache for the cinematic model and scene assets.
