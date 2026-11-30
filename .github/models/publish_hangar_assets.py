@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Publish the supplied GLB collection as selectable hangar models."""
+from mh6_rescue_crew import add_rescue_crew
 import json
 import shutil
 import struct
@@ -75,6 +76,9 @@ def add_hangar_models(root, out, report, dry_run=False):
             else:
                 inspect_glb(source, expect_animation)
                 shutil.copyfile(source, target)
+                if model_id == 'mh6-centurion':
+                    add_rescue_crew(target)
+                    inspect_glb(target, expect_animation)
         item = {'id': model_id, 'name': name,
                 'glb': None if dry_run else f'models/{model_id}.glb',
                 'status': 'ready-for-conversion' if dry_run else 'ready',
@@ -142,6 +146,8 @@ def add_hangar_models(root, out, report, dry_run=False):
                         license_url='https://creativecommons.org/licenses/by/4.0/',
                         source='https://sketchfab.com/3d-models/mh-6-little-bird-low-poly-d7068144bfeb4d91bde5d30755657d97',
                         attribution='Low-poly original adapted for CENTURION2 with animated rotors; the transport variant includes added benches.')
+        if model_id == 'mh6-centurion':
+            item['attribution'] += ' Four original stylized, unarmed rescue figures added for display.'
         report.append(item)
         print(f'PASS hangar {model_id}' + ('' if dry_run else f': {target.stat().st_size} bytes'))
 

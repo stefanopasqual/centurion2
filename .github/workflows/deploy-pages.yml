@@ -517,6 +517,10 @@ jobs:
               assert (magic, version, size, tag) == (b'glTF', 2, model.stat().st_size, b'JSON')
               gltf = json.loads(f.read(length))
           assert {'rotor_main', 'rotor_tail'} <= {n.get('name') for n in gltf['nodes']}, 'MH6 rotor nodes missing'
+          crew = [n for n in gltf['nodes'] if n.get('name', '').startswith('CENTURION_MH6_RESCUER_')]
+          assert len(crew) == 4 and sum(n['translation'][2] > 0 for n in crew) == 2, 'MH6 rescue crew count or placement'
+          assert all(n.get('extras', {}).get('decorative') and n.get('extras', {}).get('unarmed') for n in crew)
+          assert any(a.get('name') == 'LittleBirdRotors' for a in gltf['animations']), 'MH6 rotor animation missing'
           flight = (root/'js/volo.js').read_text(encoding='utf-8')
           assert 'MH6:{nome:' in flight and 'rotorcraft:true,nonArmato:true,noEject:true' in flight
           print('PASS final MH6 free-flight asset and manifest')
