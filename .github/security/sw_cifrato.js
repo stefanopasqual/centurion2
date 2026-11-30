@@ -93,7 +93,11 @@ async function servi(req, url, p) {
   let buf;
   try { buf = await scarica(await nome(k, p), datiPesanti(p)); }
   catch (err) { return new Response("Rete non disponibile", { status: 503 }); }
-  if (!buf) return new Response("Non trovato", { status: 404, headers: { "Content-Type": "text/plain; charset=utf-8" } });
+  if (!buf) {
+    // Dopo la rotazione della password cambia anche il nome cifrato di index.html.
+    if (nav && p === "index.html") { await blocca(); return sblocco(); }
+    return new Response("Non trovato", { status: 404, headers: { "Content-Type": "text/plain; charset=utf-8" } });
+  }
   try { return risposta(req, await decifra(k, p, buf)); }
   catch (err) { await blocca(); return nav ? sblocco() : new Response("Chiave non valida: la password è cambiata.", { status: 403 }); }   // password cambiata: si torna allo sblocco
 }

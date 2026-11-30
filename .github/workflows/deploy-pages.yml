@@ -558,6 +558,7 @@ jobs:
           # senza, il sito resta in chiaro; con la variabile SITE_CHIUSO = 1 si pubblica solo
           # «accesso chiuso». Vedi «Sito cifrato» nel README.
           node --check .github/security/sw_cifrato.js
+          node --test .github/security/test_sw_cifrato.cjs
           node --check .github/security/sw_chiuso.js
           node .github/security/cifra_sito.mjs extracted/site
       - name: Choose hosting
