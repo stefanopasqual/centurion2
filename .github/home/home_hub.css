@@ -91,7 +91,7 @@ body.centurion-is-trainer #app:not(.hidden) #centurion-trainer-panel.is-open {di
 #centurion-heli-arcade-dialog > button{min-height:44px;background:#233b4a;color:#fff;border:1px solid #657f8e;border-radius:8px;padding:8px 14px;cursor:pointer;margin-top:12px}
 
 /* ITALIA HD: standalone geographic explorer; keep the main application's styles isolated. */
-#centurion-italia-hd{box-sizing:border-box;width:min(1440px,100vw);height:min(960px,100dvh);max-width:100vw;max-height:100dvh;margin:auto;padding:0;border:1px solid #536e80;border-radius:12px;background:#10202c;color:#eef6fa;overflow:hidden;font:14px system-ui}
+#centurion-italia-hd{box-sizing:border-box;width:100vw;height:100dvh;max-width:100vw;max-height:100dvh;margin:0;padding:0;border:0;border-radius:0;background:#10202c;color:#eef6fa;overflow:hidden;font:14px system-ui}
 #centurion-italia-hd[open]{display:flex;flex-direction:column}
 #centurion-italia-hd::backdrop{background:#000c}
 #centurion-italia-hd header{display:flex;gap:12px;align-items:center;padding:10px 12px;flex-wrap:wrap}

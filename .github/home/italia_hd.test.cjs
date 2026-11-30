@@ -63,3 +63,30 @@ test("Italy is available from the Free Flight map picker without scenario transl
   assert.match(picker,/window.CENTURION_ITALIA_HD.openFlight\(\)/);
   assert.match(picker,/id="italia-hd-free"/);
 });
+
+test("Ultra render profile respects GPU pixel budget and native source limits",()=>{
+  const laptop={dpr:2,width:1920,height:1080,memory:8};
+  const u=it.qualityProfile(true,laptop),v=it.qualityProfile(false,laptop);
+  assert.ok(u.pixelRatio>v.pixelRatio);
+  assert.ok(u.pixelRatio*u.pixelRatio*laptop.width*laptop.height<=8000000.01);
+  const mobile={dpr:3,width:390,height:844,memory:2};
+  const low=it.qualityProfile(true,mobile);
+  assert.ok(low.pixelRatio<=1.5);assert.equal(low.antialias,false);
+  const cfg=it.config("map",laptop,true);
+  assert.equal(cfg.canvasContextAttributes.antialias,true);
+  assert.equal(cfg.canvasContextAttributes.powerPreference,"high-performance");
+  assert.equal(cfg.style.sources.satellite.maxzoom,13);
+  assert.equal(cfg.style.sources.italia_dem.maxzoom,12);
+});
+test("cinematic atmosphere and relief use valid bounded values and independent DEM sources",()=>{
+  const s=it.satelliteStyle();
+  assert.ok(s.sky["sky-color"]);assert.ok(s.sky["fog-ground-blend"]>=0&&s.sky["fog-ground-blend"]<=1);
+  assert.notEqual(s.sources.italia_shade,s.sources.italia_dem);
+  assert.deepEqual(s.sources.italia_shade.tiles,s.sources.italia_dem.tiles);
+  const shade=s.layers.find(x=>x.id==="italia-relief");
+  assert.equal(shade.source,"italia_shade");
+  assert.equal(shade.type,"hillshade");
+  assert.ok(shade.paint["hillshade-exaggeration"]<=1);
+  assert.equal(s.layers.find(x=>x.id==="imagery").paint["raster-resampling"],"linear");
+  assert.equal(it.withTerrain({version:8,sources:{},layers:[]}).sky["sky-color"],s.sky["sky-color"]);
+});
