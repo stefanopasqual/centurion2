@@ -111,3 +111,5 @@ body.centurion-is-trainer #app:not(.hidden) #centurion-trainer-panel.is-open {di
 #centurion-italia-hd .italia-flight{display:flex;justify-content:center;align-items:center;gap:8px;padding:8px;flex-wrap:wrap}
 #centurion-italia-hd .italia-flight button{touch-action:none;min-width:44px}
 #centurion-italia-hd .italia-flight-help{font-size:11px;color:#c5dbe5;text-align:center;margin:0 6px}
+
+#centurion-italia-hd .italia-render-stats{align-self:center;font:12px ui-monospace,monospace;color:#c5dbe5;white-space:nowrap}

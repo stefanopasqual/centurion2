@@ -13,12 +13,20 @@
   const SKY={"sky-color":"#5193cc","horizon-color":"#dcebf5","fog-color":"#d1e1ea",
     "sky-horizon-blend":.48,"horizon-fog-blend":.52,"fog-ground-blend":.12};
   // Rendering quality never changes the native resolution of the geographic data.
+  const NATIVE_8K=[7680,4320];
+  function can8k(device={}){
+    return device.desktop===true&&!(Number.isFinite(device.memory)&&device.memory<4)&&
+      device.maxWidth>=NATIVE_8K[0]&&device.maxHeight>=NATIVE_8K[1];
+  }
   function qualityProfile(ultra,device={}){
     const dpr=Number.isFinite(device.dpr)?Math.max(1,device.dpr):1;
     const w=Math.max(1,Number.isFinite(device.width)?device.width:1280);
     const h=Math.max(1,Number.isFinite(device.height)?device.height:720);
     const memory=Number.isFinite(device.memory)?device.memory:4;
     const low=memory<=2;
+    if(ultra==="8k"&&can8k(device)){
+      return {pixelRatio:Math.min(NATIVE_8K[0]/w,NATIVE_8K[1]/h),antialias:true};
+    }
     const budget=low?2000000:ultra?(memory>=6?8000000:5000000):2500000;
     const requested=ultra?Math.max(2,dpr):Math.min(1.5,dpr);
     const cap=Math.min(low?1.5:ultra?3:1.5,4096/w,4096/h,Math.sqrt(budget/(w*h)));
@@ -49,7 +57,9 @@
     const quality=qualityProfile(ultra,device);
     return {container,style:satelliteStyle(),center:[...ROME],zoom:10,pitch:55,bearing:0,
       maxPitch:70,minZoom:4,maxZoom:17,maxBounds:[[4,34],[21,49]],
-      pixelRatio:quality.pixelRatio,canvasContextAttributes:{antialias:quality.antialias,powerPreference:"high-performance"},
+      pixelRatio:quality.pixelRatio,
+      maxCanvasSize:can8k(device)?[...NATIVE_8K]:[Math.min(4096,device.maxWidth||4096),Math.min(4096,device.maxHeight||4096)],
+      canvasContextAttributes:{antialias:quality.antialias,powerPreference:"high-performance"},
       renderWorldCopies:false,hash:false};
   }
   function selectStyle(map,kind){
@@ -65,11 +75,33 @@
     if(turn)map.jumpTo({bearing:map.getBearing()+turn*45*t});
     if(controls.moving)map.panBy([0,-140*t],{duration:0});
   }
-  const api={config,satelliteStyle,withTerrain,selectStyle,cameraStep,qualityProfile,ROME,ITALY};
+  // Count actual map render events, not requestAnimationFrame callbacks.
+  function sampleRender(sample,now){
+    if(sample.start===null||now-sample.last>1500||now<sample.last){
+      sample.start=now;sample.last=now;sample.count=0;sample.fps=null;return null;
+    }
+    sample.last=now;sample.count++;
+    const elapsed=now-sample.start;
+    if(elapsed>=1000){sample.fps=Math.round(sample.count*1000/elapsed);sample.start=now;sample.count=0;}
+    return sample.fps;
+  }
+  const api={config,satelliteStyle,withTerrain,selectStyle,cameraStep,qualityProfile,can8k,sampleRender,ROME,ITALY};
   if(typeof module!=="undefined"&&module.exports)module.exports=api;
   if(typeof window==="undefined")return;
   async function openHome({flight=false}={}){
     if(document.getElementById("centurion-italia-hd"))return;
+    // Query a small context, then release it; do not allocate an 8K test buffer.
+    const gpu={maxWidth:4096,maxHeight:4096};
+    const desktop=window.matchMedia("(pointer:fine)").matches&&navigator.maxTouchPoints<=1;
+    if(desktop){
+      const gl=document.createElement("canvas").getContext("webgl2",{powerPreference:"high-performance"});
+      if(gl){
+        const edge=Math.min(gl.getParameter(gl.MAX_TEXTURE_SIZE),gl.getParameter(gl.MAX_RENDERBUFFER_SIZE));
+        const dims=gl.getParameter(gl.MAX_VIEWPORT_DIMS);
+        gpu.maxWidth=Math.min(edge,dims[0]);gpu.maxHeight=Math.min(edge,dims[1]);
+        gl.getExtension("WEBGL_lose_context")?.loseContext();
+      }
+    }
     if(!document.getElementById("centurion-maplibre-css")){
       const link=document.createElement("link");
       link.id="centurion-maplibre-css";link.rel="stylesheet";link.href=CSS;document.head.appendChild(link);
@@ -78,21 +110,35 @@
     dialog.setAttribute("aria-label",flight?"Italia HD, sorvolo ricreativo":"Italia HD, esplorazione geografica");
     dialog.innerHTML='<header><strong>ITALIA HD · '+(flight?'VOLO LIBERO RICREATIVO':'ESPLORAZIONE 3D')+'</strong><button type="button" data-action="close">Chiudi Italia HD</button></header>'+
       '<div class="italia-tools"><button type="button" data-action="rome" disabled>Roma</button><button type="button" data-action="italy" disabled>Tutta Italia</button>'+
-      '<button type="button" data-action="satellite" aria-pressed="true" disabled>Satellite</button><button type="button" data-action="cartography" aria-pressed="false" disabled>Cartografia</button><button type="button" data-action="pitch" aria-pressed="true" disabled>3D</button><button type="button" data-action="quality" aria-pressed="true" disabled>ULTRA</button></div>'+
+      '<button type="button" data-action="satellite" aria-pressed="true" disabled>Satellite</button><button type="button" data-action="cartography" aria-pressed="false" disabled>Cartografia</button><button type="button" data-action="pitch" aria-pressed="true" disabled>3D</button><button type="button" data-action="quality" aria-pressed="true" disabled>ULTRA</button><button type="button" data-action="native8k" aria-pressed="false" disabled>8K PC</button><span class="italia-render-stats" aria-label="Risoluzione e fotogrammi di rendering">FPS: —</span></div>'+
       '<div class="italia-map" aria-label="Mappa geografica"></div>'+(flight?'<div class="italia-flight" aria-label="Controlli del sorvolo"><button data-action="left" type="button" disabled aria-label="Ruota a sinistra">◀</button><button data-action="moving" type="button" disabled aria-pressed="false">Avvia sorvolo</button><button data-action="right" type="button" disabled aria-label="Ruota a destra">▶</button><button data-action="near" type="button" disabled aria-label="Avvicina la visuale">+</button><button data-action="far" type="button" disabled aria-label="Allontana la visuale">−</button></div><p class="italia-flight-help">Frecce sinistra/destra o pulsanti premuti · Spazio avvia/pausa · +/− zoom. Visuale panoramica, non simulazione fisica.</p>':'')+'<p class="italia-status" role="status">Caricamento mappa online…</p>'+
-      '<details><summary>Fonti e limiti della rappresentazione</summary><p>Esplorazione geografica civile con sorvolo panoramico; nessun modello di volo o avionica. Immagini satellitari storiche, terreno DEM, dettaglio effettivo secondo la risoluzione delle fonti. ULTRA aumenta la risoluzione del rendering e non aggiunge informazioni alle fotografie originali. Connessione necessaria; nessuna fotogrammetria degli edifici. '+credits.imagery+' · '+credits.elevation+' · <a href="https://openfreemap.org/">OpenFreeMap</a> / <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>.</p></details>';
+      '<details><summary>Fonti e limiti della rappresentazione</summary><p>Esplorazione geografica civile con sorvolo panoramico; nessun modello di volo o avionica. Immagini satellitari storiche, terreno DEM, dettaglio effettivo secondo la risoluzione delle fonti. ULTRA e 8K PC aumentano la risoluzione del rendering e non aggiungono informazioni alle fotografie originali. 8K PC usa un buffer fino a 7680 × 4320: la dimensione effettiva dipende da proporzioni del riquadro, WebGL e GPU. Nessun limite FPS imposto dal modulo. Connessione necessaria; nessuna fotogrammetria degli edifici. '+credits.imagery+' · '+credits.elevation+' · <a href="https://openfreemap.org/">OpenFreeMap</a> / <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>.</p></details>';
     const get=a=>dialog.querySelector('[data-action="'+a+'"]');
     const status=dialog.querySelector(".italia-status");
     const focus=document.activeElement;
-    let map=null,closed=false,kind="satellite",threeD=true,failed=false,ultra=true;
+    let map=null,closed=false,kind="satellite",threeD=true,failed=false,ultra=true,native8k=false;
     const viewport=dialog.querySelector(".italia-map");
-    const device=()=>({dpr:window.devicePixelRatio,memory:navigator.deviceMemory,
+    const device=()=>({dpr:window.devicePixelRatio,memory:navigator.deviceMemory,desktop,...gpu,
       width:viewport.clientWidth,height:viewport.clientHeight});
+    const stats=dialog.querySelector(".italia-render-stats");
+    const renderSample={start:null,last:null,count:0,fps:null};
+    const mode=()=>native8k?"8k":ultra;
+    function updateStats(fps=renderSample.fps){
+      if(!map)return;
+      const canvas=map.getCanvas(),w=canvas.width,h=canvas.height;
+      const text=w+" × "+h+" px · FPS: "+(fps===null?"—":fps);
+      if(stats.textContent!==text)stats.textContent=text;
+    }
     function applyQuality(){
       if(!map)return;
-      map.setPixelRatio(qualityProfile(ultra,device()).pixelRatio);
+      if(native8k&&!can8k(device()))native8k=false;
+      map.setPixelRatio(qualityProfile(mode(),device()).pixelRatio);
       get("quality").textContent=ultra?"ULTRA":"BILANCIATA";
-      get("quality").setAttribute("aria-pressed",String(ultra));
+      get("quality").setAttribute("aria-pressed",String(ultra&&!native8k));
+      const b=get("native8k");
+      b.disabled=!can8k(device());b.setAttribute("aria-pressed",String(native8k));
+      b.title=b.disabled?"8K non disponibile per questo dispositivo":"Rendering fino a 7680 × 4320, nessun limite FPS software";
+      updateStats();
     }
     const controls={moving:false,left:false,right:false};
     let frame=0,previous=null;
@@ -120,13 +166,19 @@
     try{
       const ml=await import(LIB);
       if(closed)return;
-      map=new ml.Map(config(viewport,device(),ultra));
+      native8k=can8k(device())&&screen.width*window.devicePixelRatio>=7680&&screen.height*window.devicePixelRatio>=4320;
+      map=new ml.Map(config(viewport,device(),mode()));
       window.addEventListener("resize",applyQuality);
-      get("quality").addEventListener("click",()=>{ultra=!ultra;applyQuality();});
+      get("quality").addEventListener("click",()=>{if(native8k){native8k=false;ultra=true;}else ultra=!ultra;applyQuality();});
+      get("native8k").addEventListener("click",()=>{if(can8k(device())){native8k=!native8k;applyQuality();}});
+      map.on("render",()=>{updateStats(sampleRender(renderSample,performance.now()));});
+      map.on("webglcontextlost",()=>{native8k=false;ultra=false;get("native8k").setAttribute("aria-pressed","false");});
+      map.on("webglcontextrestored",()=>applyQuality());
+      applyQuality();
       map.addControl(new ml.NavigationControl({visualizePitch:true}),"top-right");
       map.addControl(new ml.ScaleControl({unit:"metric"}),"bottom-left");
       map.on("error",()=>{failed=true;message("Alcuni dati non sono disponibili. Controlla la rete o cambia cartografia.");});
-      map.on("idle",()=>{if(!failed)message((kind==="satellite"?"Satellite storico · rilievo DEM":"Cartografia civile · rilievo DEM")+" · "+(ultra?"Ultra":"Bilanciata"));});
+      map.on("idle",()=>{if(!failed)message((kind==="satellite"?"Satellite storico · rilievo DEM":"Cartografia civile · rilievo DEM")+" · "+(native8k?"8K PC":ultra?"Ultra":"Bilanciata"));});
       function switchLayer(next){
         if(kind===next)return;
         kind=next;failed=false;message("Caricamento cartografia…");

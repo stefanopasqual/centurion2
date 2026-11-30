@@ -90,3 +90,33 @@ test("cinematic atmosphere and relief use valid bounded values and independent D
   assert.equal(s.layers.find(x=>x.id==="imagery").paint["raster-resampling"],"linear");
   assert.equal(it.withTerrain({version:8,sources:{},layers:[]}).sky["sky-color"],s.sky["sky-color"]);
 });
+
+test("8K render is available only on a supported desktop and respects aspect ratio",()=>{
+  const pc={desktop:true,maxWidth:16384,maxHeight:16384,width:1920,height:1080,dpr:1,memory:8};
+  assert.equal(it.can8k(pc),true);
+  const p=it.qualityProfile("8k",pc);
+  assert.equal(pc.width*p.pixelRatio,7680);
+  assert.equal(pc.height*p.pixelRatio,4320);
+  assert.deepEqual(it.config("map",pc,"8k").maxCanvasSize,[7680,4320]);
+  const wide={...pc,width:2560,height:1080};
+  const r=it.qualityProfile("8k",wide).pixelRatio;
+  assert.ok(wide.width*r<=7680&&wide.height*r<=4320);
+  for(const d of [{...pc,desktop:false},{...pc,maxWidth:4096},{...pc,maxHeight:4096},{...pc,memory:2}]){
+    assert.equal(it.can8k(d),false);
+    assert.ok(it.config("map",d,"8k").maxCanvasSize[0]<=4096);
+    assert.ok(d.width*it.qualityProfile("8k",d).pixelRatio<=4096);
+  }
+});
+test("render FPS measurement reports rates above 24 and clears after a long idle",()=>{
+  for(const hz of [24,60,120,144]){
+    const sample={start:null,last:null,count:0,fps:null};
+    it.sampleRender(sample,0);
+    for(let i=1;i<=hz;i++)it.sampleRender(sample,i*1000/hz);
+    assert.equal(sample.fps,hz);
+    assert.equal(it.sampleRender(sample,3000),null);
+  }
+  const source=fs.readFileSync(path.join(__dirname,"italia_hd.js"),"utf8");
+  assert.match(source,/map\.on\("render",/);
+  assert.match(source,/requestAnimationFrame\(tick\)/);
+  assert.doesNotMatch(source,/1000\s*\/\s*24/);
+});
