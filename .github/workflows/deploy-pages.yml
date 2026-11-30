@@ -525,6 +525,19 @@ jobs:
           assert 'MH6:{nome:' in flight and 'rotorcraft:true,nonArmato:true,noEject:true' in flight
           print('PASS final MH6 free-flight asset and manifest')
           PY
+      - name: Fly UH-60 and MH-6 with the automatic test pilot (FDM and built site)
+        run: |
+          node --check .github/blackhawk/test_heli_autopilot.cjs
+          node --check .github/blackhawk/test_heli_browser.cjs
+          node .github/blackhawk/test_heli_autopilot.cjs heli-test-report
+          node .github/blackhawk/test_heli_browser.cjs extracted/site heli-test-report
+      - name: Upload helicopter test pilot report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: heli-test-pilot-report
+          path: heli-test-report
+          if-no-files-found: ignore
       - name: Version the offline cache from the cache-first files
         shell: bash
         run: |

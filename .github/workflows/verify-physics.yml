@@ -45,6 +45,7 @@ jobs:
           node .github/ef2000/test_hangar_async.cjs
           node .github/commander/test_commander.cjs
           node .github/blackhawk/test_heli.cjs
+          node .github/blackhawk/test_heli_autopilot.cjs /tmp/heli-autopilot
           node .github/blackhawk/test_pilot.cjs
           node .github/blackhawk/test_heli_edge.cjs
           python3 .github/blackhawk/consolidate_uh60m.py /tmp/uh60m-centurion.glb
