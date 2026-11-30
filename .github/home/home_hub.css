@@ -77,11 +77,11 @@ body.centurion-is-trainer #app:not(.hidden) #centurion-trainer-panel.is-open {di
  #centurion-trainer-panel {top:48px;right:6px;width:calc(100vw - 12px);max-height:calc(100dvh - 55px);padding:12px}
 }
 /* Historical collection directly after Free Flight. Existing role checks remain in JS. */
-#splash .splash-roles :is(#btn-historical-operations,#btn-heli-arcade) {display:flex!important;flex-direction:column;align-items:center;justify-content:flex-start;gap:6px;min-width:0;min-height:0;margin:0;padding:22px 16px;text-align:center;background:var(--panel2);color:var(--txt);border:2px solid var(--line);border-radius:14px;font:inherit;cursor:pointer}
-#splash .splash-roles :is(#btn-historical-operations,#btn-heli-arcade) b {font-size:18px}
-#splash .splash-roles :is(#btn-historical-operations,#btn-heli-arcade) small {color:var(--muted)}
-#splash .splash-roles :is(#btn-historical-operations,#btn-heli-arcade):hover,#splash .splash-roles :is(#btn-historical-operations,#btn-heli-arcade):focus-visible {border-color:#e0a03a}
-@media(max-width:420px){#splash .splash-roles :is(#btn-historical-operations,#btn-heli-arcade) {min-height:115px;padding:10px 8px;font-size:13px}#splash .splash-roles :is(#btn-historical-operations,#btn-heli-arcade) b {font-size:15px}}
+#splash .splash-roles :is(#btn-historical-operations,#btn-heli-arcade,#btn-italia-hd) {display:flex!important;flex-direction:column;align-items:center;justify-content:flex-start;gap:6px;min-width:0;min-height:0;margin:0;padding:22px 16px;text-align:center;background:var(--panel2);color:var(--txt);border:2px solid var(--line);border-radius:14px;font:inherit;cursor:pointer}
+#splash .splash-roles :is(#btn-historical-operations,#btn-heli-arcade,#btn-italia-hd) b {font-size:18px}
+#splash .splash-roles :is(#btn-historical-operations,#btn-heli-arcade,#btn-italia-hd) small {color:var(--muted)}
+#splash .splash-roles :is(#btn-historical-operations,#btn-heli-arcade,#btn-italia-hd):hover,#splash .splash-roles :is(#btn-historical-operations,#btn-heli-arcade,#btn-italia-hd):focus-visible {border-color:#e0a03a}
+@media(max-width:420px){#splash .splash-roles :is(#btn-historical-operations,#btn-heli-arcade,#btn-italia-hd) {min-height:115px;padding:10px 8px;font-size:13px}#splash .splash-roles :is(#btn-historical-operations,#btn-heli-arcade,#btn-italia-hd) b {font-size:15px}}
 
 /* Native modal for the standalone symbolic arcade. */
 #centurion-heli-arcade-dialog{box-sizing:border-box;width:min(420px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow:auto;background:#101d2a;color:#e7f0f9;border:1px solid #567888;border-radius:13px;padding:18px;text-align:center;font:15px system-ui}
@@ -89,3 +89,21 @@ body.centurion-is-trainer #app:not(.hidden) #centurion-trainer-panel.is-open {di
 #centurion-heli-arcade-dialog h2{font-size:20px;margin:0 0 8px}
 #centurion-heli-arcade-dialog p{font-size:13px;color:#b2c5d4}
 #centurion-heli-arcade-dialog > button{min-height:44px;background:#233b4a;color:#fff;border:1px solid #657f8e;border-radius:8px;padding:8px 14px;cursor:pointer;margin-top:12px}
+
+/* ITALIA HD: standalone geographic explorer; keep the main application's styles isolated. */
+#centurion-italia-hd{box-sizing:border-box;width:min(1440px,100vw);height:min(960px,100dvh);max-width:100vw;max-height:100dvh;margin:auto;padding:0;border:1px solid #536e80;border-radius:12px;background:#10202c;color:#eef6fa;overflow:hidden;font:14px system-ui}
+#centurion-italia-hd[open]{display:flex;flex-direction:column}
+#centurion-italia-hd::backdrop{background:#000c}
+#centurion-italia-hd header{display:flex;gap:12px;align-items:center;padding:10px 12px;flex-wrap:wrap}
+#centurion-italia-hd header strong{font-size:18px;margin-right:auto}
+#centurion-italia-hd button{min-height:44px;background:#203d49;color:white;border:1px solid #648a96;border-radius:7px;padding:8px 12px;font:inherit;cursor:pointer}
+#centurion-italia-hd button:disabled{opacity:.55;cursor:default}
+#centurion-italia-hd button[aria-pressed="true"]{background:#237466}
+#centurion-italia-hd .italia-tools{display:flex;gap:6px;flex-wrap:wrap;padding:0 12px 9px}
+#centurion-italia-hd .italia-map{position:relative;flex:1;min-height:0;background:#18313e}
+#centurion-italia-hd .italia-status{margin:0;padding:7px 12px;font-size:12px;color:#c5dbe5}
+#centurion-italia-hd details{padding:0 12px 8px;font-size:12px;color:#c5dbe5;max-height:25vh;overflow:auto}
+#centurion-italia-hd details a{color:#9edfd1}
+#centurion-italia-hd .maplibregl-ctrl button{min-height:0;padding:0;border:0;border-radius:0;background-color:transparent;color:inherit}
+#centurion-italia-hd .maplibregl-ctrl-attrib a{color:#333}
+@media(max-width:600px){#centurion-italia-hd{width:100%;height:100dvh;border-radius:0}#centurion-italia-hd header{gap:6px;padding:8px}#centurion-italia-hd .italia-tools{padding:0 8px 6px;gap:4px}#centurion-italia-hd button{font-size:12px;padding:6px 9px}}

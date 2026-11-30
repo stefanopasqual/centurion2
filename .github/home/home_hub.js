@@ -87,6 +87,16 @@
       else window.alert('Arcade non ancora caricato.');
     });
     flight.insertAdjacentElement('afterend', arcade);
+    const italy = document.createElement('button');
+    italy.type = 'button';
+    italy.id = 'btn-italia-hd';
+    italy.className = 'home-card';
+    italy.innerHTML = '<span class="big">' + toppa('#197a69','#9ee4b4','<path d="M17 37L26 23L32 32L39 18L48 39Z" fill="#f4f8ff"/><path d="M16 45H48" stroke="#f4f8ff" stroke-width="2" stroke-linecap="round"/>') + '</span><b>ITALIA HD</b><small>Esplorazione geografica 3D · Roma, Alpi, coste e isole</small>';
+    italy.addEventListener('click', () => {
+      if(window.CENTURION_ITALIA_HD) window.CENTURION_ITALIA_HD.openHome();
+      else window.alert('Italia HD non ancora caricata.');
+    });
+    arcade.insertAdjacentElement('afterend', italy);
     emblemi(roles);
     // COMANDANTE ha la classe role-btn e app.js gli assegna il clic dei ruoli (setRuolo senza ruolo → errore in UI.briefing):
     // in fase di cattura, prima che il clic arrivi al riquadro, quel gestore si toglie e resta solo l'apertura dell'editor
@@ -95,7 +105,7 @@
     new MutationObserver(() => emblemi(roles)).observe(roles, {childList:true});
     new MutationObserver(() => emblemi(multi)).observe(multi, {childList:true, subtree:true});
     const sub = q('#splash .splash-sub');
-    if (sub) sub.textContent = 'Seleziona Volo libero, Elicotteri Arcade, Missioni storiche, Hangar o un ruolo.';
+    if (sub) sub.textContent = 'Seleziona Volo libero, Elicotteri Arcade, Italia HD, Missioni storiche, Hangar o un ruolo.';
 
     toggle = document.createElement('button');
     toggle.type = 'button';

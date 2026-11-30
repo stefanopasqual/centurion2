@@ -16,6 +16,8 @@ jobs:
       - name: Check Test Center
         run: |
           node --check .github/home/test_center.js
+          node --check .github/home/italia_hd.js
+          node --test .github/home/italia_hd.test.cjs
           node --test .github/home/test_center.test.cjs
           python3 -m py_compile .github/home/patch_home.py
       - name: Verify real website staging
@@ -27,3 +29,5 @@ jobs:
           test -s extracted/site/css/test_center.css
           test "$(grep -c 'src="js/test_center.js"' extracted/site/index.html)" = 1
           test "$(grep -c 'href="css/test_center.css"' extracted/site/index.html)" = 1
+          test -s extracted/site/js/italia_hd.js
+          test "$(grep -c 'src="js/italia_hd.js"' extracted/site/index.html)" = 1
