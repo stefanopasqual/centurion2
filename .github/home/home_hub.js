@@ -71,12 +71,22 @@
       console.error('CENTURION HOME: required markup missing'); return;
     }
     installed = true;
-    // The home contains exactly four selectable entries, not a flight feature menu.
-    roles.appendChild(flight);
+    // Keep the two recreational entries adjacent on desktop and mobile.
+    roles.insertBefore(flight, roles.firstChild);
     // stesso aspetto degli altri tre ingressi: stemma, titolo, descrizione
     flight.classList.add('home-card');
     flight.innerHTML = '<span class="big">' + EMBLEMI.VOLO + '</span><b>VOLO LIBERO</b><small>Pilota tu: Typhoon, F‑16, F‑22, Su‑57 e altri velivoli</small>';
     flight.title = 'Pilota direttamente un caccia';
+    const arcade = document.createElement('button');
+    arcade.type = 'button';
+    arcade.id = 'btn-heli-arcade';
+    arcade.className = 'home-card';
+    arcade.innerHTML = '<span class="big">' + toppa('#77579c','#d7bdff','<path d="M16 21H48M32 21V27M19 31H39L48 38H35L32 44H20" fill="none" stroke="#f4f8ff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>') + '</span><b>ELICOTTERI ARCADE</b><small>Black Hawk e Little Bird · minigioco a simboli</small>';
+    arcade.addEventListener('click', () => {
+      if (window.CENTURION_HELI_ARCADE) window.CENTURION_HELI_ARCADE.openHome();
+      else window.alert('Arcade non ancora caricato.');
+    });
+    flight.insertAdjacentElement('afterend', arcade);
     emblemi(roles);
     // COMANDANTE ha la classe role-btn e app.js gli assegna il clic dei ruoli (setRuolo senza ruolo → errore in UI.briefing):
     // in fase di cattura, prima che il clic arrivi al riquadro, quel gestore si toglie e resta solo l'apertura dell'editor
@@ -85,7 +95,7 @@
     new MutationObserver(() => emblemi(roles)).observe(roles, {childList:true});
     new MutationObserver(() => emblemi(multi)).observe(multi, {childList:true, subtree:true});
     const sub = q('#splash .splash-sub');
-    if (sub) sub.textContent = 'Seleziona Volo libero, Missioni storiche, Hangar o un ruolo.';
+    if (sub) sub.textContent = 'Seleziona Volo libero, Elicotteri Arcade, Missioni storiche, Hangar o un ruolo.';
 
     toggle = document.createElement('button');
     toggle.type = 'button';
@@ -121,7 +131,7 @@
       if (historicalAllowed()) location.assign('historical-operations/index.html');
       else window.alert('Missioni storiche: scegli il livello Costruttori con Cambia accesso.');
     });
-    flight.insertAdjacentElement('afterend',historical);
+    roles.appendChild(historical);
     const net = q('#centurion-trainer-network');
     net.appendChild(modes);
     net.appendChild(multi);

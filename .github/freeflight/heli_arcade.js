@@ -14,7 +14,7 @@
   if(typeof module!=="undefined"&&module.exports)module.exports={available,newRound,pulse};
   if(typeof window==="undefined")return;
   let ui=null;
-  function mount(parent){
+  function mount(parent,standalone=false){
     const panel=document.createElement("section");
     panel.setAttribute("aria-label","Gioco arcade elicottero");
     panel.style.cssText="position:absolute;top:15%;right:8px;z-index:12;max-width:min(210px,45%);font:600 12px system-ui;color:#fff;text-align:center";
@@ -25,9 +25,10 @@
       container.appendChild(b);return b;
     }
     const toggle=button(panel,"ARCADE");
-    toggle.setAttribute("aria-expanded","false");
+    toggle.setAttribute("aria-expanded",String(standalone));
+    if(standalone){toggle.style.display="none";panel.style.cssText="position:relative;width:100%;font:600 14px system-ui;color:#fff;text-align:center";}
     const box=document.createElement("div");
-    box.hidden=true;
+    box.hidden=!standalone;
     box.style.cssText="margin-top:4px;padding:7px;border-radius:8px;background:rgba(12,22,32,.94)";
     panel.appendChild(box);
     const status=document.createElement("div");
@@ -67,11 +68,29 @@
     parent.appendChild(panel);
     render();
     return {parent,panel,session:null,
-      reset(){state=newRound();box.hidden=true;toggle.setAttribute("aria-expanded","false");render()},
+      reset(){state=newRound();box.hidden=!standalone;toggle.setAttribute("aria-expanded",String(standalone));render()},
       setEnabled(value){value=!!value;if(enabled===value)return;enabled=value;toggle.disabled=!value;render()}
     };
   }
-  window.CENTURION_HELI_ARCADE={sync(parent,aircraft,session,enabled){
+  function openHome(){
+    if(document.getElementById("centurion-heli-arcade-dialog"))return;
+    const dialog=document.createElement("dialog");
+    dialog.id="centurion-heli-arcade-dialog";
+    dialog.setAttribute("aria-labelledby","centurion-heli-arcade-title");
+    const title=document.createElement("h2");
+    title.id="centurion-heli-arcade-title";title.textContent="ELICOTTERI ARCADE";
+    const description=document.createElement("p");
+    description.textContent="UH-60M Black Hawk / MH-6 Little Bird — seleziona il simbolo illuminato.";
+    dialog.appendChild(title);dialog.appendChild(description);
+    mount(dialog,true).setEnabled(true);
+    const close=document.createElement("button");
+    close.type="button";close.textContent="Torna al menu";
+    close.addEventListener("click",()=>dialog.close());
+    dialog.appendChild(close);
+    dialog.addEventListener("close",()=>dialog.remove(),{once:true});
+    document.body.appendChild(dialog);dialog.showModal();
+  }
+  window.CENTURION_HELI_ARCADE={openHome,sync(parent,aircraft,session,enabled){
     if(!parent)return;
     if(!available(aircraft)){
       if(ui)ui.panel.hidden=true;
