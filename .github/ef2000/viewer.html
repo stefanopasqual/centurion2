@@ -288,7 +288,7 @@ async function openModel(m){const id=++token;selected=m;$('#hint').textContent='
    return;
  }
  if(stored && m.id!=='typhoon'){
-  try{const g=await loader.parseAsync(await stored.arrayBuffer(),'');if(id===token)place(g);return;}
+  try{const g=await loader.parseAsync(await stored.arrayBuffer(),'');if(m.id==='mh6-centurion'){try{g.rescueCrew=(await loader.loadAsync('../models/pj-operator.glb')).scene;}catch(e){console.warn('MH6 crew asset unavailable',e);}}if(id===token)place(g);return;}
   catch(err){if(m.id!=='pilota')throw err;console.warn('Pilota salvato non valido, carico il modello incluso',err);}
  }if(m.drone){
   const factory=await ensureDroneFactory();
