@@ -91,12 +91,12 @@
     italy.type = 'button';
     italy.id = 'btn-italia-hd';
     italy.className = 'home-card';
-    italy.innerHTML = '<span class="big">' + toppa('#197a69','#9ee4b4','<path d="M17 37L26 23L32 32L39 18L48 39Z" fill="#f4f8ff"/><path d="M16 45H48" stroke="#f4f8ff" stroke-width="2" stroke-linecap="round"/>') + '</span><b>ITALIA HD</b><small>Esplorazione geografica 3D · Roma, Alpi, coste e isole</small>';
+    italy.innerHTML = '<span class="big">' + toppa('#197a69','#9ee4b4','<path d="M17 37L26 23L32 32L39 18L48 39Z" fill="#f4f8ff"/><path d="M16 45H48" stroke="#f4f8ff" stroke-width="2" stroke-linecap="round"/>') + '</span><b>ITALIA HD</b><small>Sorvolo panoramico 3D · Roma, Alpi, coste e isole</small>';
     italy.addEventListener('click', () => {
-      if(window.CENTURION_ITALIA_HD) window.CENTURION_ITALIA_HD.openHome();
+      if(window.CENTURION_ITALIA_HD) window.CENTURION_ITALIA_HD.openFlight();
       else window.alert('Italia HD non ancora caricata.');
     });
-    arcade.insertAdjacentElement('afterend', italy);
+    flight.insertAdjacentElement('afterend', italy);
     emblemi(roles);
     // COMANDANTE ha la classe role-btn e app.js gli assegna il clic dei ruoli (setRuolo senza ruolo → errore in UI.briefing):
     // in fase di cattura, prima che il clic arrivi al riquadro, quel gestore si toglie e resta solo l'apertura dell'editor

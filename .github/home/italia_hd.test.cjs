@@ -41,8 +41,8 @@ test("home entry and staging include Italy HD; no mission or flight-engine depen
   const home=fs.readFileSync(path.join(__dirname,"home_hub.js"),"utf8");
   const patch=fs.readFileSync(path.join(__dirname,"patch_home.py"),"utf8");
   assert.match(home,/btn-italia-hd/);
-  assert.match(home,/arcade.insertAdjacentElement\('afterend', italy\)/);
-  assert.match(home,/CENTURION_ITALIA_HD.openHome\(\)/);
+  assert.match(home,/flight.insertAdjacentElement\('afterend', italy\)/);
+  assert.match(home,/CENTURION_ITALIA_HD.openFlight\(\)/);
   assert.match(patch,/src="js\/italia_hd.js"/);
   const source=fs.readFileSync(path.join(__dirname,"italia_hd.js"),"utf8");
   assert.doesNotMatch(source,/\b(?:VOLO|APP|CENTURION_TERRAIN|MAPPA)\./);
@@ -119,4 +119,23 @@ test("render FPS measurement reports rates above 24 and clears after a long idle
   assert.match(source,/map\.on\("render",/);
   assert.match(source,/requestAnimationFrame\(tick\)/);
   assert.doesNotMatch(source,/1000\s*\/\s*24/);
+});
+
+test("home puts Italy immediately after Free Flight and before Helicopter Arcade",()=>{
+  const vm=require("node:vm");
+  const home=fs.readFileSync(path.join(__dirname,"home_hub.js"),"utf8");
+  const start=home.indexOf("    const arcade = document.createElement('button');");
+  const end=home.indexOf("    emblemi(roles);",start);
+  assert.ok(start>=0&&end>start);
+  const items=[];let opened=0;
+  function element(){
+    return {addEventListener(_,fn){this.click=fn;},insertAdjacentElement(where,item){
+      assert.equal(where,"afterend");items.splice(items.indexOf(this)+1,0,item);
+    }};
+  }
+  const flight=element();flight.id="btn-volo-splash";items.push(flight);
+  const window={CENTURION_ITALIA_HD:{openFlight(){opened++;}},alert(){assert.fail("Unexpected missing module");}};
+  vm.runInNewContext(home.slice(start,end),{flight,document:{createElement:element},toppa:()=>"",window});
+  assert.deepEqual(items.map(x=>x.id),["btn-volo-splash","btn-italia-hd","btn-heli-arcade"]);
+  items[1].click();assert.equal(opened,1);
 });
