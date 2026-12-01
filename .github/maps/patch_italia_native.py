@@ -1,0 +1,113 @@
+#!/usr/bin/env python3
+"""Italy HD uses the native unarmed recreational Free Flight controls and cameras."""
+from pathlib import Path
+import sys
+import re
+
+root = Path(sys.argv[1])
+p = root / "js" / "volo.js"
+s = p.read_text(encoding="utf-8")
+if "// ITALIA_NATIVE_BEGIN" in s:
+    raise RuntimeError("Italy native patch already applied")
+
+def patch(old, new):
+    global s
+    if s.count(old) != 1:
+        raise RuntimeError("Italy native anchor mismatch: " + old[:120])
+    s = s.replace(old, new, 1)
+
+# A temporary flight scene never replaces or saves APP.sc.
+if re.search(r"\bAPP\.sc\s*=(?!=)", s):
+    raise RuntimeError("Unexpected scenario write in Free Flight")
+s = re.sub(r"\bAPP\.sc\b", "flightScenario()", s)
+
+helper = '''
+  // ITALIA_NATIVE_BEGIN
+  let italyScenario = null, italyPref = null;
+  const italyAirframes = ["A380", "C130J", "MH6"];
+  function italyAllowed(id) {
+    return italyAirframes.includes(id) && AEREI[id]?.nonArmato === true && !AEREI[id]?.drone;
+  }
+  function italyConfig(cfg) {
+    if (!italyScenario) return cfg;
+    const aereo = italyAllowed(cfg.aereo) ? cfg.aereo : italyAirframes.find(italyAllowed);
+    if (!aereo) throw new Error("Nessun velivolo ricreativo non armato disponibile");
+    return {...cfg, aereo, base:"ITALIA-CIV", nemici:0, sam:false};
+  }
+  function makeItalyScenario(original) {
+    const sc = JSON.parse(JSON.stringify(original));
+    const centro = [41.9028, 12.4964];
+    sc.meta = {...sc.meta, nome:"ITALIA HD - Volo libero", note:"Scenario ricreativo non armato; pista immaginaria, terreno online."};
+    sc.mappa = {...sc.mappa, centro, zoom:7, tile_default:"sat",
+      nazioni:[], fir_boundary:[], bullseye:{nome:"Panorama",lat:42.0,lon:12.4964}};
+    sc.mappa.sectional = {...sc.mappa.sectional, attivo:false};
+    sc.mappa.griglia = {...sc.mappa.griglia, attivo:false};
+    for (const k of ["target","sam","aar","orbite","gate","cap_box","formazioni","inject","agenda","droni"])
+      sc[k] = [];
+    sc.basi = [{id:"ITALIA-CIV", nome:"Pista immaginaria", lato:"BLUE",lat:41.78,lon:12.42}];
+    sc.piani = {BLUE:null,RED:null};
+    sc.tipi = {};
+    sc.meteo = {...sc.meteo, vento_kt:0, temporali_costa:false};
+    // Approximate country-sized game projection and coarse base tiles.
+    // The existing bounded terrain streamer adds detail near the camera.
+    sc.mappa5 = {id:"italia-civil", nome:"Italia HD", centro, lato_m:1650000,
+      area_km2:2722500, quotaInizioM:4000, hasMonuments:false};
+    return sc;
+  }
+  function flightScenario() { return italyScenario || APP.sc; }
+  function apriItalia() {
+    if (attivo()) chiudi();
+    italyScenario = makeItalyScenario(SCENARIO_DEFAULT);
+    try {
+      italyPref = italyConfig({...pref(), partenza:"volo"});
+      apri();
+      if (!attivo()) { italyScenario = null; italyPref = null; }
+    } catch (error) {
+      italyScenario = null; italyPref = null;
+      throw error;
+    }
+  }
+  // ITALIA_NATIVE_END
+'''
+patch('const PREF_KEY = "centurion_volo_pref";', 'const PREF_KEY = "centurion_volo_pref";\n' + helper)
+patch('function salvaPref(p) {', 'function salvaPref(p) { if (italyScenario) { italyPref = italyConfig(p); return; }')
+patch('const p = pref(); const m = ov.querySelector("#vl-menu");',
+      'const p = italyConfig(italyPref || pref()); const m = ov.querySelector("#vl-menu"); ov.classList.toggle("vl-italia", !!italyScenario);')
+patch('Object.keys(AEREI).map(k => [k, AEREI[k].nome])',
+      'Object.keys(AEREI).filter(k => !italyScenario || italyAllowed(k)).map(k => [k, AEREI[k].nome])')
+patch('<h2>FREE FLIGHT</h2><small>Volo libero sulla carta reale della missione · fisica e armi realistiche</small>',
+      '<h2>${italyScenario ? "ITALIA HD" : "FREE FLIGHT"}</h2><small>${italyScenario ? "Volo libero · comandi e viste originali · scenario non armato" : "Volo libero sulla carta reale della missione · fisica e armi realistiche"}</small>')
+patch('["volo", "In volo · 20.000 ft"], ["pista", "Sulla pista di Taccola"]',
+      '["volo", italyScenario ? "In volo · Roma" : "In volo · 20.000 ft"], ["pista", italyScenario ? "Pista immaginaria" : "Sulla pista di Taccola"]')
+patch('const carico = () => {',
+      '''if (italyScenario) {
+      m.querySelectorAll('[data-k="nemici"], [data-k="sam"], [data-k="diff"]').forEach(b => {
+        b.disabled = true;
+        b.hidden = true;
+      });
+      m.querySelectorAll("h4").forEach(h => {
+        if (["Avversari","Difficoltà"].includes(h.textContent)) { h.hidden = true; if(h.nextElementSibling) h.nextElementSibling.hidden = true; }
+      });
+    }
+    const carico = () => {''')
+patch('function istruzioniHtml() {', '''function istruzioniHtml() {
+    if (italyScenario) return '<div class="vl-help"><h4>Comandi originali · volo ricreativo</h4><p>Frecce/WASD: cloche · Q/E: pedaliera · R/F o +/−: manetta · V: cambia visuale · G: carrello · P/Esc: pausa · L: giorno/notte · N: visione notturna. Su mobile cloche, manetta e pulsanti originali; gamepad supportato.</p></div>';''')
+patch('function avvia(cfg) {', 'function avvia(cfg) {\n    cfg = italyConfig(cfg);')
+patch('function creaNemici(n) {', 'function creaNemici(n) {\n    if (italyScenario) return;')
+patch('function bersagliTerra(root) {', 'function bersagliTerra(root) {\n    if (italyScenario) { S.terra = []; return; }')
+patch('function chiudi() {', 'function chiudi() { italyScenario = null; italyPref = null;')
+patch('apri, chiudi, AEREI, ARMI,', 'apri, apriItalia, chiudi, AEREI, ARMI,')
+patch('const lat0 = TERRA.lat0, lon0 = TERRA.lon0, z = flightScenario().mappa5 ? 11 : 10;',
+      'const lat0 = TERRA.lat0, lon0 = TERRA.lon0, z = italyScenario ? 7 : flightScenario().mappa5 ? 11 : 10;')
+patch('const toXZ = (lat, lon) => ({ x: (lon - TERRA.lon0) * mLon(), z: -(lat - TERRA.lat0) * M_LAT });',
+      '''const toXZ = (lat, lon) => {
+    if (!italyScenario) return { x: (lon - TERRA.lon0) * mLon(), z: -(lat - TERRA.lat0) * M_LAT };
+    const a = VISTA3D.lonLatToTile(TERRA.lon0, TERRA.lat0, 7);
+    const b = VISTA3D.lonLatToTile(lon, lat, 7);
+    const m = 40075016.686 * Math.cos(TERRA.lat0 * D2R) / a.n;
+    return {x:(b.x-a.x)*m,z:(b.y-a.y)*m};
+  };''')
+patch('<button class="vl-sec" id="vl-ondata">', '<button class="vl-sec" id="vl-ondata" ${italyScenario ? "hidden disabled" : ""}>')
+s += '\nwindow.CENTURION_ITALIA_NATIVE = {open: () => VOLO.apriItalia()};\n'
+p.write_text(s, encoding="utf-8")
+print("PASS: native Italy entry; original controls, aircraft and cameras; no saved scenario mutation")
