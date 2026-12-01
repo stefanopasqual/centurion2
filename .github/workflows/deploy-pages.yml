@@ -499,6 +499,10 @@ jobs:
       - name: Finalize cosmetic pilot assets and refresh asset manifest
         run: |
           python3 .github/pilot/finish_visual.py extracted/site
+      - name: Integrate Italia HD into the original Free Flight
+        run: |
+          python3 .github/maps/patch_italia_native.py extracted/site
+          node --check extracted/site/js/volo.js
       - name: Test Free Flight map selector
         run: |
           node --check extracted/site/js/maps5.js
