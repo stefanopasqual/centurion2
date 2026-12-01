@@ -58,6 +58,7 @@ jobs:
           node .github/aero/test_all_fleet.cjs
           node .github/ef2000/test_hangar_async.cjs
           node .github/commander/test_commander.cjs
+          node .github/maps/test_italia_terrain_governor.cjs
       - name: Extract mobile website
         run: |
           test -f CENTURION2_GITHUB_MOBILE.zip || { echo "::error::Upload CENTURION2_GITHUB_MOBILE.zip to the root of this repository"; exit 1; }

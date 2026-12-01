@@ -59,8 +59,11 @@
     // balanced configuration and its existing mobile memory profile.
     const ultra=opts.quality==="maximum";
     const customLevels=Array.isArray(opts.levels)&&opts.levels.length>=2?opts.levels:null;
-    const maxTiles=customLevels&&opts.maxTiles>0?opts.maxTiles:
+    let maxTiles=customLevels&&opts.maxTiles>0?opts.maxTiles:
       ultra?(isLow?26:mobile?(budget==="ultra"?58:44):80):profile.maxTiles;
+    // Runtime quality governor (custom pyramids only): scale tile budget and
+    // mesh density, optionally drop the finest level, without rebuilding the scene.
+    const maxTiles0=maxTiles,quality={scale:1,segScale:1,noFinest:false};
     const parallel=ultra?(isLow?4:mobile?7:9):profile.concurrent;
     const half=Number.isFinite(opts.half)&&opts.half>0?opts.half:Infinity;
     const levels=customLevels?customLevels:ultra?
@@ -155,7 +158,7 @@
     function build(entry){
       if(closed||entry.disposed||!entry.grid)return;
       const pos=coords(entry.z,entry.x,entry.y),size=pos.size;
-      const seg=entry.seg,geo=new T.PlaneGeometry(size,size,seg,seg);
+      const seg=customLevels?Math.max(16,Math.round(entry.seg*quality.segScale)):entry.seg,geo=new T.PlaneGeometry(size,size,seg,seg);
       geo.rotateX(-Math.PI/2);
       const vertices=geo.attributes.position;
       // Blend towards measured base heights at the outer edge of each tile.
@@ -221,6 +224,7 @@
         // At cruising altitudes prioritize the broad satellite view;
         // ground-level detail is streamed again automatically on descent.
         if(customLevels){
+          if(quality.noFinest&&lev===levels[levels.length-1])continue;
           if(lev[5]>0&&opts.altitudeAGL&&opts.altitudeAGL()>lev[5])continue;
         }else if(ultra && lev===levels[2] && opts.altitudeAGL &&
           opts.altitudeAGL()>2200)continue;
@@ -285,11 +289,19 @@
       tiles.clear();demCache.clear();opts.root.remove(group);
     }
     // Respect all devices: maximum concurrent tile loads and bounded GPU assets.
+    function setQuality(q){
+      if(!customLevels||!q)return;
+      if(q.scale>0)quality.scale=clamp(q.scale,.25,1);
+      if(q.segScale>0)quality.segScale=clamp(q.segScale,.4,1);
+      if(q.noFinest!==undefined)quality.noFinest=!!q.noFinest;
+      maxTiles=Math.max(8,Math.round(maxTiles0*quality.scale));
+      lastX=Infinity;lastTime=0;   // re-evaluate wanted tiles on the next update
+    }
     const info=()=>({quality:ultra?"maximum/"+profile.budget:profile.budget,
-      maxTiles,tiles:tiles.size,
+      adapt:{...quality},maxTiles,tiles:tiles.size,
       loaded:[...tiles.values()].filter(t=>t.mesh&&t.tex).length,
       nativeZooms:levels.map(l=>l[0])});
-    return {update,heightAt,dispose,info};
+    return {update,heightAt,dispose,info,setQuality};
   }
   window.CENTURION_TERRAIN=Object.freeze({profile,ratio,texture,start});
 })();
