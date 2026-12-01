@@ -114,6 +114,13 @@ patch('const toXZ = (lat, lon) => ({ x: (lon - TERRA.lon0) * mLon(), z: -(lat - 
     const m = 40075016.686 * Math.cos(TERRA.lat0 * D2R) / a.n;
     return {x:(b.x-a.x)*m,z:(b.y-a.y)*m};
   };''')
+# Unarmed recreational flight: hide combat HUD text and weapon buttons (the aircraft carry no weapons).
+patch('"FIGHTS ON · LOCK e FUOCO"', 'italyScenario ? "VOLO LIBERO · ROMA" : "FIGHTS ON · LOCK e FUOCO"')
+patch('g.fillText(S.arma === "GUN" ?', 'if (!italyScenario) g.fillText(S.arma === "GUN" ?')
+patch('g.fillText(`FLR ${P.flare}  CHF ${P.chaff}`,', 'if (!italyScenario) g.fillText(`FLR ${P.flare}  CHF ${P.chaff}`,')
+patch('if (!tch) g.fillText(Object.keys(P.armi)', 'if (!tch && !italyScenario) g.fillText(Object.keys(P.armi)')
+patch('g.fillText(`BANDIT ${viviN} · KILL',
+      'g.fillText(italyScenario ? (TERRA.caricate < TERRA.totale ? `terreno ${TERRA.caricate}/${TERRA.totale}` : "") : `BANDIT ${viviN} · KILL')
 patch('<button class="vl-sec" id="vl-ondata">', '<button class="vl-sec" id="vl-ondata" ${italyScenario ? "hidden disabled" : ""}>')
 # Hide any combat-only pause button even when a theme overrides the hidden attribute.
 css = root / "index.html"
@@ -122,7 +129,7 @@ if 'id="italia-native-style"' in html:
     raise RuntimeError("Italy style already applied")
 if html.count("</head>") != 1:
     raise RuntimeError("Missing HTML head")
-html = html.replace("</head>", '<style id="italia-native-style">#volo.vl-italia [hidden],#volo.vl-italia #vl-ondata{display:none!important}</style>\n</head>', 1)
+html = html.replace("</head>", '<style id="italia-native-style">#volo.vl-italia [hidden],#volo.vl-italia #vl-ondata,#volo.vl-italia #vl-fuoco,#volo.vl-italia #vl-lock,#volo.vl-italia #vl-arma,#volo.vl-italia #vl-flare{display:none!important}</style>\n</head>', 1)
 s += '\nwindow.CENTURION_ITALIA_NATIVE = {open: () => VOLO.apriItalia()};\n'
 css.write_text(html, encoding="utf-8")
 p.write_text(s, encoding="utf-8")
