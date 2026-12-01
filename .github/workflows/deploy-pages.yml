@@ -502,6 +502,7 @@ jobs:
       - name: Integrate Italia HD into the original Free Flight
         run: |
           python3 .github/maps/patch_italia_native.py extracted/site
+          python3 .github/maps/patch_italia_arcade.py extracted/site
           node --check extracted/site/js/volo.js
       - name: Test Free Flight map selector
         run: |

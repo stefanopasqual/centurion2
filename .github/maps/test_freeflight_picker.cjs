@@ -21,15 +21,18 @@ for(const bind of binds){assert(uiSrc.includes(bind));vm.runInNewContext(bind,ct
 assert.equal(calls,2);assert(uiSrc.includes('S.lezione ? ""'));
 console.log('PASS: Free Flight map selector setup/pause, cancellation, confirmation, close, general selector');
 
-let italyOpened=0;state.window.CENTURION_ITALIA_HD={openFlight(){italyOpened++}};
+let italyOpened=0,arcadeOpened=0;state.window.CENTURION_ITALIA_HD={openFlight(){italyOpened++},openArcade(){arcadeOpened++}};
 state.VOLO.stato=null;
 api.openFree();assert.equal(cards.children.length,3);assert.equal(cards.children[0].id,'italia-hd-free');
 const beforeRebuild=counts.rebuild;
-assert.equal(cards.children[0].children[2].children.length,1);
+assert.equal(cards.children[0].children[2].children.length,2);
 assert.equal(cards.children[0].children[2].children[0].textContent,'🕹 Volo libero');
 assert.equal(cards.children[0].style.cssText,cards.children[1].style.cssText);
 cards.children[0].children[2].children[0].onclick();
 assert.equal(italyOpened,1);assert.equal(counts.rebuild,beforeRebuild);assert.equal(modal.style.display,'none');
+assert.equal(cards.children[0].children[2].children[1].textContent,'🏁 Arcade');
+modal.style.display='block';cards.children[0].children[2].children[1].onclick();
+assert.equal(arcadeOpened,1);assert.equal(modal.style.display,'none');
 state.VOLO.stato={};answer=false;api.openFree();cards.children[0].children[2].children[0].onclick();assert.equal(italyOpened,1);
 api.open();assert.equal(cards.children.length,2);
 console.log('PASS Italy HD shares Free Flight map cards without scenario translation');

@@ -97,6 +97,16 @@
       else window.alert('Italia HD non ancora caricata.');
     });
     flight.insertAdjacentElement('afterend', italy);
+    const italyArcade = document.createElement('button');
+    italyArcade.type = 'button';
+    italyArcade.id = 'btn-italia-arcade';
+    italyArcade.className = 'home-card';
+    italyArcade.innerHTML = '<span class="big">' + toppa('#b0472a','#ffd84d','<circle cx="32" cy="32" r="13" fill="none" stroke="#f4f8ff" stroke-width="4"/><path d="M13 32H20M44 32H51M32 13V20M32 44V51" stroke="#f4f8ff" stroke-width="3" stroke-linecap="round"/>') + '</span><b>ITALIA ARCADE</b><small>Corsa tra le porte · jet veloci senza armi · Roma e Italia</small>';
+    italyArcade.addEventListener('click', () => {
+      if(window.CENTURION_ITALIA_HD) window.CENTURION_ITALIA_HD.openArcade();
+      else window.alert('Italia Arcade non ancora caricata.');
+    });
+    italy.insertAdjacentElement('afterend', italyArcade);
     emblemi(roles);
     // COMANDANTE ha la classe role-btn e app.js gli assegna il clic dei ruoli (setRuolo senza ruolo → errore in UI.briefing):
     // in fase di cattura, prima che il clic arrivi al riquadro, quel gestore si toglie e resta solo l'apertura dell'editor

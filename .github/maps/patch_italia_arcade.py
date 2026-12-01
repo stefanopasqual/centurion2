@@ -1,0 +1,201 @@
+#!/usr/bin/env python3
+"""ITALIA ARCADE: timed gate race over Rome/Italy with fast, unarmed jets.
+
+Runs after patch_italia_native.py. It reuses the original Free Flight engine
+(controls, cockpit, cameras, audio, aircraft models) and adds only:
+a gate course, a countdown timer, score, an end screen and a HUD marker.
+"""
+from pathlib import Path
+import sys
+
+root = Path(sys.argv[1])
+p = root / "js" / "volo.js"
+s = p.read_text(encoding="utf-8")
+if "// ITALIA_ARCADE_BEGIN" in s:
+    raise RuntimeError("Italy arcade patch already applied")
+if "// ITALIA_NATIVE_BEGIN" not in s:
+    raise RuntimeError("Italy native patch must be applied first")
+
+
+def patch(old, new):
+    global s
+    if s.count(old) != 1:
+        raise RuntimeError("Italy arcade anchor mismatch (%d): %s" % (s.count(old), old[:120]))
+    s = s.replace(old, new, 1)
+
+
+helper = r'''
+  // ITALIA_ARCADE_BEGIN
+  let italyArcade = false, italyArcadeNext = false;
+  const ARC_R = 420, ARC_CENTER = [41.9028, 12.4964];
+  const ARC_COURSE = (() => {
+    const r = 24000, n = 10, out = [];
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * 2 * Math.PI + 0.9;
+      out.push({
+        lat: ARC_CENTER[0] + (r * Math.cos(a)) / 111320,
+        lon: ARC_CENTER[1] + (r * Math.sin(a)) / (111320 * Math.cos(ARC_CENTER[0] * Math.PI / 180)),
+        alt: 1500 + 450 * Math.sin(i * 1.9)
+      });
+    }
+    return out;
+  })();
+  const arcadeJets = () => Object.keys(AEREI).filter(k => !AEREI[k].drone && !AEREI[k].rotorcraft && !AEREI[k].nonArmato && k !== "A10");
+  function apriItaliaArcade() { italyArcadeNext = true; apriItalia(); }
+  function arcadeStart(P) {
+    const g0 = toXZ(ARC_COURSE[0].lat, ARC_COURSE[0].lon), s0 = toXZ(ARC_CENTER[0], ARC_CENTER[1]);
+    const hd = Math.atan2(g0.x - s0.x, -(g0.z - s0.z));
+    P.pos = V3(s0.x, 1500, s0.z); P.vel = V3(Math.sin(hd), 0, -Math.cos(hd)).multiplyScalar(300);
+    P.Q = quatDaAssetto(hd, 0, 0); P.aTerra = false; P.carrello = false; S.thr = 0.9;
+  }
+  function arcadeRefresh() {
+    const A = S.arc;
+    A.rings.forEach((ring, i) => {
+      ring.visible = i >= A.i && i <= A.i + 2;
+      ring.material.color.set(i === A.i ? 0xffd84d : 0x57ff9a);
+      ring.material.opacity = i === A.i ? 0.95 : 0.5;
+      A.beams[i].visible = i === A.i;
+    });
+  }
+  function arcadeBuild() {
+    if (!italyArcade || !italyScenario) return;
+    const P = S.pl;
+    const gates = ARC_COURSE.map(c => { const q = toXZ(c.lat, c.lon); return { x: q.x, y: c.alt, z: q.z }; });
+    // jets fly unarmed in this mode
+    P.armi = {}; P.colpi = 0; P.flare = 0; P.chaff = 0;
+    const group = new THREE.Group(); scene.add(group);
+    const rings = [], beams = [];
+    gates.forEach((g, i) => {
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(ARC_R, 26, 12, 48),
+        new THREE.MeshBasicMaterial({ color: 0x57ff9a, transparent: true, opacity: 0.9, depthWrite: false, fog: false }));
+      ring.position.set(g.x, g.y, g.z);
+      const prev = gates[Math.max(0, i - 1)], nx = gates[Math.min(gates.length - 1, i + 1)];
+      ring.lookAt(g.x + (nx.x - prev.x), g.y + (nx.y - prev.y), g.z + (nx.z - prev.z));
+      const beam = new THREE.Mesh(new THREE.CylinderGeometry(30, 30, 9000, 8, 1, true),
+        new THREE.MeshBasicMaterial({ color: 0xffd84d, transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide, fog: false }));
+      beam.position.set(g.x, g.y, g.z);
+      group.add(ring); group.add(beam); rings.push(ring); beams.push(beam);
+    });
+    S.arc = { gates, rings, beams, group, i: 0, left: 75, score: 0, N: gates.length, prev: P.pos.clone(), dist: 0 };
+    arcadeRefresh();
+  }
+  function arcadeTick(dt) {
+    const A = S && S.arc; if (!A || S.fine || !S.pl.vivo) return;
+    const P = S.pl, g = A.gates[A.i]; A.left -= dt;
+    const ax = A.prev.x, ay = A.prev.y, az = A.prev.z, bx = P.pos.x, by = P.pos.y, bz = P.pos.z;
+    const dx = bx - ax, dy = by - ay, dz = bz - az, L2 = dx * dx + dy * dy + dz * dz;
+    let t = L2 > 0 ? ((g.x - ax) * dx + (g.y - ay) * dy + (g.z - az) * dz) / L2 : 0; t = Math.max(0, Math.min(1, t));
+    const d = Math.hypot(ax + dx * t - g.x, ay + dy * t - g.y, az + dz * t - g.z);
+    A.prev.copy(P.pos); A.dist = Math.hypot(bx - g.x, by - g.y, bz - g.z);
+    if (d < ARC_R * 1.1) {
+      A.score += 1000 + Math.round(Math.max(0, A.left) * 15); A.left += 16; A.i++;
+      if (A.i >= A.N) { arcadeRefresh(); fineMissione("TRAGUARDO", "Tutte le " + A.N + " porte attraversate"); return; }
+      arcadeRefresh(); messaggio("PORTA " + A.i + "/" + A.N + " · +16 s", 1.4);
+    } else if (A.left <= 0) {
+      A.left = 0; fineMissione("TEMPO SCADUTO", "Fermo alla porta " + (A.i + 1) + " di " + A.N);
+    }
+  }
+  function arcadeHud() {
+    const A = S && S.arc; if (!A || !hud || S.cineHud === false || !S.pl.vivo) return;
+    const g = hud, W = hudC.width, H = hudC.height, sc = clamp(Math.min(W, H) / 560, 0.75, 1.6);
+    g.save(); g.shadowColor = "rgba(0,0,0,0.85)"; g.shadowBlur = 5; g.textBaseline = "alphabetic";
+    g.textAlign = "center"; g.font = "800 " + (34 * sc) + "px Consolas, monospace";
+    g.fillStyle = A.left < 10 && ((S.t * 4) | 0) % 2 ? "#ff4d4d" : "#ffd84d";
+    g.fillText(A.left.toFixed(1) + " s", W / 2, 100 * sc);
+    g.textAlign = "left"; g.font = "700 " + (15 * sc) + "px Consolas, monospace"; g.fillStyle = "#ffd84d";
+    g.fillText("PORTA " + Math.min(A.i + 1, A.N) + "/" + A.N + " · " + A.score + " pt", 12, 84 * sc);
+    const gt = A.gates[Math.min(A.i, A.N - 1)], v = _v.set(gt.x, gt.y, gt.z).project(camera);
+    let sx = (v.x * 0.5 + 0.5) * W, sy = (-v.y * 0.5 + 0.5) * H; const behind = v.z > 1;
+    if (behind) { sx = W - sx; sy = H - sy; }
+    const mx = 60 * sc, my = 90 * sc, cxx = W / 2, cyy = H / 2;
+    const on = !behind && sx > mx && sx < W - mx && sy > my && sy < H - my;
+    g.strokeStyle = g.fillStyle = "#ffd84d"; g.lineWidth = 3 * sc;
+    if (on) {
+      const r = 16 * sc; g.beginPath(); g.moveTo(sx, sy - r); g.lineTo(sx + r, sy); g.lineTo(sx, sy + r); g.lineTo(sx - r, sy); g.closePath(); g.stroke();
+      g.textAlign = "center"; g.font = "700 " + (13 * sc) + "px Consolas, monospace"; g.fillText((A.dist / 1000).toFixed(1) + " km", sx, sy + r + 16 * sc);
+    } else {
+      const dx = sx - cxx, dy = sy - cyy, k = Math.min((W / 2 - mx) / Math.abs(dx || 1e-6), (H / 2 - my) / Math.abs(dy || 1e-6));
+      const ex = cxx + dx * k, ey = cyy + dy * k, ang = Math.atan2(dy, dx), r = 18 * sc;
+      g.save(); g.translate(ex, ey); g.rotate(ang); g.beginPath(); g.moveTo(r, 0); g.lineTo(-r * 0.7, r * 0.8); g.lineTo(-r * 0.7, -r * 0.8); g.closePath(); g.fill(); g.restore();
+      g.textAlign = "center"; g.font = "700 " + (13 * sc) + "px Consolas, monospace"; g.fillText((A.dist / 1000).toFixed(1) + " km", ex, ey + (ey < cyy ? 34 : -26) * sc);
+    }
+    g.restore();
+  }
+  function arcadeEnd(titolo, motivo) {
+    if (!S || S.fine) return;
+    S.fine = true; const volo = S, A = S.arc, won = titolo === "TRAGUARDO";
+    const key = "centurion_italia_arcade_best"; let best = 0;
+    try { best = +localStorage.getItem(key) || 0; } catch (e) {}
+    const total = A.score + (won ? Math.round(A.left * 50) : 0);
+    if (total > best) { best = total; try { localStorage.setItem(key, String(best)); } catch (e) {} }
+    setTimeout(() => {
+      if (!S || S !== volo) return;
+      S.pausa = true; S.menu = true; const m = ov.querySelector("#vl-menu");
+      const icon = won ? "🏁" : titolo === "SCHIANTO" ? "💥" : titolo === "EIETTATO" ? "🪂" : "⏱";
+      m.innerHTML = '<div class="vl-card"><div class="vl-titolo"><span>' + icon + '</span><div><h2>' + titolo + '</h2><small>' + motivo + '</small></div></div>' +
+        '<table class="vl-tab"><tr><td>Porte attraversate</td><td>' + A.i + ' / ' + A.N + '</td></tr>' +
+        '<tr><td>Tempo di corsa</td><td>' + S.t.toFixed(1) + ' s</td></tr>' +
+        '<tr><td>Tempo residuo</td><td>' + A.left.toFixed(1) + ' s</td></tr>' +
+        '<tr><td><b>Punti</b></td><td><b>' + total + '</b></td></tr>' +
+        '<tr><td>Record</td><td>' + best + '</td></tr></table>' +
+        '<div class="vl-azioni"><button class="vl-go" id="vl-ancora">RIGIOCA ▶</button><button class="vl-sec" id="vl-menu-f">Cambia jet</button><button class="vl-sec" id="vl-esci3">Esci</button></div></div>';
+      m.classList.remove("hidden");
+      m.querySelector("#vl-ancora").onclick = () => { m.classList.add("hidden"); avvia(S.cfg); };
+      m.querySelector("#vl-menu-f").onclick = () => { distruggiScena(); menuIniziale(); };
+      m.querySelector("#vl-esci3").onclick = () => chiudi();
+    }, won ? 600 : 2800);
+  }
+  // ITALIA_ARCADE_END
+'''
+patch("  // ITALIA_NATIVE_END", helper + "  // ITALIA_NATIVE_END")
+
+# --- fast unarmed jets in the Italy aircraft list -------------------------------------------
+patch("return italyAirframes.includes(id) && AEREI[id]?.nonArmato === true && !AEREI[id]?.drone;",
+      "if (italyArcade) return arcadeJets().includes(id);\n    return italyAirframes.includes(id) && AEREI[id]?.nonArmato === true && !AEREI[id]?.drone;")
+patch("italyAirframes.find(italyAllowed)", "(italyArcade ? arcadeJets() : italyAirframes).find(italyAllowed)")
+patch("partenza:cfg.partenza===\"pista\"?\"pista\":\"volo\",",
+      "partenza:cfg.partenza===\"pista\"&&!italyArcade?\"pista\":\"volo\",")
+
+# --- entry points / state reset -------------------------------------------------------------
+patch("italyScenario = makeItalyScenario(SCENARIO_DEFAULT);",
+      "italyArcade = italyArcadeNext; italyArcadeNext = false;\n    italyScenario = makeItalyScenario(SCENARIO_DEFAULT);")
+patch("italyScenario = null; italyPref = null;\n      throw error;",
+      "italyScenario = null; italyPref = null; italyArcade = false;\n      throw error;")
+patch("function chiudi() { italyScenario = null; italyPref = null;",
+      "function chiudi() { italyScenario = null; italyPref = null; italyArcade = false; italyArcadeNext = false;")
+patch("apri, apriItalia, chiudi,", "apri, apriItalia, apriItaliaArcade, chiudi,")
+patch("window.CENTURION_ITALIA_NATIVE = {open: () => VOLO.apriItalia()};",
+      "window.CENTURION_ITALIA_NATIVE = {open: () => VOLO.apriItalia(), openArcade: () => VOLO.apriItaliaArcade()};")
+
+# --- weapons stay off in every Italy mode ---------------------------------------------------
+patch("if(P.A.nonArmato)return; const lista", "if(P.A.nonArmato||italyScenario)return; const lista")
+patch("if(S.pl.A.nonArmato){messaggio(\"NESSUN SISTEMA D'ARMA\"", "if(S.pl.A.nonArmato||italyScenario){messaggio(\"NESSUN SISTEMA D'ARMA\"")
+patch("if(P.A.nonArmato){messaggio(\"VELIVOLO NON ARMATO\"", "if(P.A.nonArmato||italyScenario){messaggio(\"VELIVOLO NON ARMATO\"")
+patch("const fuoco = !P.A.nonArmato && S.in.fuoco", "const fuoco = !P.A.nonArmato && !italyScenario && S.in.fuoco")
+patch("ov.classList.toggle(\"vl-unarmed\",!!S.pl.A.nonArmato);", "ov.classList.toggle(\"vl-unarmed\",!!S.pl.A.nonArmato||!!italyScenario);")
+
+# --- menu texts -----------------------------------------------------------------------------
+patch("ov.classList.toggle(\"vl-italia\", !!italyScenario);",
+      "ov.classList.toggle(\"vl-italia\", !!italyScenario); ov.classList.toggle(\"vl-arcade\", italyArcade);")
+patch("${italyScenario ? \"ITALIA HD\" : \"FREE FLIGHT\"}",
+      "${italyArcade ? \"ITALIA ARCADE\" : italyScenario ? \"ITALIA HD\" : \"FREE FLIGHT\"}")
+patch("\"Volo libero · comandi e viste originali · scenario non armato\"",
+      "(italyArcade ? \"Corsa a tempo tra le porte · jet veloci senza armi · Roma e Italia\" : \"Volo libero · comandi e viste originali · scenario non armato\")")
+patch(", [\"pista\", italyScenario ? \"Pista immaginaria\" : \"Sulla pista di Taccola\"]",
+      ", ...(italyArcade ? [] : [[\"pista\", italyScenario ? \"Pista immaginaria\" : \"Sulla pista di Taccola\"]])")
+patch("const carico = () => { const A = AEREI[p.aereo]||AEREI.F16;",
+      "const carico = () => { const A = AEREI[p.aereo]||AEREI.F16;\n      if (italyArcade) { m.querySelector(\"#vl-carico\").textContent = A.nome + \" · SENZA ARMI · \" + A.gmax + \" G · spinta/peso \" + (A.Tab / (A.m * G)).toFixed(2); return; }")
+patch("function istruzioniHtml() {",
+      "function istruzioniHtml() {\n    if (italyArcade) return '<div class=\"vl-help\"><h4>Arcade · porte a tempo</h4><p>Attraversa le porte nell\\'ordine: la porta gialla è la prossima, ogni porta dà punti e +16 s. Il rombo giallo e la freccia ti indicano dove andare. Se il tempo finisce o ti schianti, la corsa termina. Comandi originali: frecce/WASD cloche · Q/E pedaliera · R/F manetta · V visuale · P/Esc pausa. Su mobile cloche e manetta originali.</p></div>';")
+
+# --- spawn, per-frame update, HUD, end screen -----------------------------------------------
+patch("P.M = 0; P.agl = 0; P.qbar = 0;", "if (italyArcade && italyScenario) arcadeStart(P);\n    P.M = 0; P.agl = 0; P.qbar = 0;")
+patch("creaGiocatore(); creaNemici(cfg.nemici || 0);", "creaGiocatore(); creaNemici(cfg.nemici || 0); arcadeBuild();")
+patch("S.t += dtR;", "S.t += dtR; arcadeTick(dtR);")
+patch("function disegnaHud() {", "function disegnaHud() { disegnaHudBase(); arcadeHud(); }\n  function disegnaHudBase() {")
+patch("function fineMissione(titolo, motivo) {", "function fineMissione(titolo, motivo) {\n    if (S && S.arc && !S.fine) return arcadeEnd(titolo, motivo);")
+patch("messaggio(cfg.ora === \"notte\" ? \"NOTTE · NVG: tasto N\" : italyScenario ? \"VOLO LIBERO · ROMA\"",
+      "messaggio(cfg.ora === \"notte\" ? \"NOTTE · NVG: tasto N\" : italyArcade ? \"VIA! ATTRAVERSA LE PORTE\" : italyScenario ? \"VOLO LIBERO · ROMA\"")
+
+p.write_text(s, encoding="utf-8")
+print("PASS: Italia Arcade gate race added; unarmed jets, original controls and cameras")

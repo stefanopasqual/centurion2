@@ -123,7 +123,7 @@ test("render FPS measurement reports rates above 24 and clears after a long idle
   assert.doesNotMatch(source,/1000\s*\/\s*24/);
 });
 
-test("home puts Italy immediately after Free Flight and before Helicopter Arcade",()=>{
+test("home puts Italy and Italy Arcade immediately after Free Flight and before Helicopter Arcade",()=>{
   const vm=require("node:vm");
   const home=fs.readFileSync(path.join(__dirname,"home_hub.js"),"utf8");
   const start=home.indexOf("    const arcade = document.createElement('button');");
@@ -136,10 +136,12 @@ test("home puts Italy immediately after Free Flight and before Helicopter Arcade
     }};
   }
   const flight=element();flight.id="btn-volo-splash";items.push(flight);
-  const window={CENTURION_ITALIA_HD:{openFlight(){opened++;}},alert(){assert.fail("Unexpected missing module");}};
+  let arcadeOpened=0;
+  const window={CENTURION_ITALIA_HD:{openFlight(){opened++;},openArcade(){arcadeOpened++;}},alert(){assert.fail("Unexpected missing module");}};
   vm.runInNewContext(home.slice(start,end),{flight,document:{createElement:element},toppa:()=>"",window});
-  assert.deepEqual(items.map(x=>x.id),["btn-volo-splash","btn-italia-hd","btn-heli-arcade"]);
+  assert.deepEqual(items.map(x=>x.id),["btn-volo-splash","btn-italia-hd","btn-italia-arcade","btn-heli-arcade"]);
   items[1].click();assert.equal(opened,1);
+  items[2].click();assert.equal(arcadeOpened,1);
 });
 
 test("arcade pilot controls are bounded and deterministic; pause cannot climb",()=>{
