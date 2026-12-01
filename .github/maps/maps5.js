@@ -86,7 +86,7 @@ function show(freeOnly=false){
   card.append(title,desc,buttons);cards.appendChild(card);return {card,add};
  }
  if(freeOnly&&window.CENTURION_ITALIA_HD){
-  const {card,add}=mapCard("🇮🇹 ITALIA HD · Tutta Italia","Velivoli hangar · volo arcade senza armamenti · Roma e terreno 3D.");
+  const {card,add}=mapCard("🇮🇹 ITALIA HD · Tutta Italia","Comandi e visuali originali · volo ricreativo non armato · Roma e terreno 3D.");
   card.id="italia-hd-free";
   add("🕹 Volo libero","free",()=>{
    if(typeof VOLO!=="undefined"&&VOLO.stato&&!window.confirm("Cambiare mappa termina il volo in corso. Continuare?"))return;
