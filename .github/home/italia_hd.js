@@ -306,5 +306,8 @@
       console.warn("ITALIA HD",error);
     }
   }
-  window.CENTURION_ITALIA_HD={openHome,openFlight:()=>openHome({flight:true})};
+  window.CENTURION_ITALIA_HD={openHome,openFlight:()=>{
+    if(window.CENTURION_ITALIA_NATIVE?.open) return window.CENTURION_ITALIA_NATIVE.open();
+    window.alert("Italia HD: il modulo Volo libero non è disponibile in questa build.");
+  }};
 })();
