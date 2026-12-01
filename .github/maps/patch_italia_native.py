@@ -99,6 +99,8 @@ patch('function chiudi() {', 'function chiudi() { italyScenario = null; italyPre
 patch('apri, chiudi, AEREI, ARMI,', 'apri, apriItalia, chiudi, AEREI, ARMI,')
 patch('const lat0 = TERRA.lat0, lon0 = TERRA.lon0, z = flightScenario().mappa5 ? 11 : 10;',
       'const lat0 = TERRA.lat0, lon0 = TERRA.lon0, z = italyScenario ? 7 : flightScenario().mappa5 ? 11 : 10;')
+patch('const SEG = flightScenario().mappa5 ? (CENTURION_TERRAIN.profile.mobile ? 64 : 112) : CENTURION_TERRAIN.profile.segmentBase;',
+      'const SEG = italyScenario ? (mobile() ? 16 : 24) : flightScenario().mappa5 ? (CENTURION_TERRAIN.profile.mobile ? 64 : 112) : CENTURION_TERRAIN.profile.segmentBase;')
 patch('const toXZ = (lat, lon) => ({ x: (lon - TERRA.lon0) * mLon(), z: -(lat - TERRA.lat0) * M_LAT });',
       '''const toXZ = (lat, lon) => {
     if (!italyScenario) return { x: (lon - TERRA.lon0) * mLon(), z: -(lat - TERRA.lat0) * M_LAT };
