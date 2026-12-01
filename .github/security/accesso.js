@@ -20,8 +20,9 @@
 html[data-accesso="L2"] :is(#cmd-home,#cmd-open,.role-btn.trainer,[data-role="TRAINER"],#btn-demo,#btn-demo-splash,[data-fase="editor"],#centurion-trainer-tools,#btn-ruolo,[data-demo],[data-cat-edit]),
 html[data-accesso="L2"][data-squadra="BLUE"] :is(.role-btn.red,[data-role="RED"]),
 html[data-accesso="L2"][data-squadra="RED"] :is(.role-btn.blue,[data-role="BLUE"]),
-html[data-accesso="L3"] :is(.splash-roles,.splash-modo,#splash-multi,.role-btn,#cmd-home,#cmd-open,#btn-missioni,#btn-missioni-splash,#btn-demo,#btn-demo-splash,#btn-ruolo,#btn-tour-splash,#centurion-trainer-tools)
+html[data-accesso="L3"] :is(.splash-modo,#splash-multi,.role-btn,#cmd-home,#cmd-open,#btn-missioni,#btn-missioni-splash,#btn-demo,#btn-demo-splash,#btn-ruolo,#btn-tour-splash,#centurion-trainer-tools)
 {display:none!important}
+html[data-accesso="L3"] #splash .splash-roles.unica > :not(#btn-volo-splash):not(#centurion-hangar-home){display:none!important}
 #centurion-livello{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(10px + env(safe-area-inset-bottom));z-index:9997;display:flex;gap:6px;align-items:center;
  font:600 12px system-ui,Arial,sans-serif;color:#dfe9f5;background:#0d1a2bdd;border:1px solid #38506c;border-radius:10px;padding:6px 8px}
 #centurion-livello button{font:inherit;color:#dfe9f5;background:#1c2f47;border:1px solid #4b6584;border-radius:8px;padding:4px 8px;cursor:pointer}
