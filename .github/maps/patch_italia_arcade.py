@@ -27,25 +27,34 @@ def patch(old, new):
 helper = r'''
   // ITALIA_ARCADE_BEGIN
   let italyArcade = false, italyArcadeNext = false;
-  const ARC_R = 420, ARC_CENTER = [41.9028, 12.4964];
-  const ARC_COURSE = (() => {
-    const r = 24000, n = 10, out = [];
+  const ARC_R = 420;
+  // Montebelluna course flies higher: Monte Grappa (1775 m) is ~20 km from the town.
+  const ARC_SITES = { volo: { c: [41.9028, 12.4964], alt: 1500, hdg: 0 }, mont: { c: [45.7767, 12.0436], alt: 2400, hdg: 0 } };
+  const italySite = () => ARC_SITES[S && S.cfg && S.cfg.partenza === "mont" ? "mont" : "volo"];
+  function arcCourse() {
+    const site = italySite(), r = 24000, n = 10, out = [];
     for (let i = 0; i < n; i++) {
       const a = (i / n) * 2 * Math.PI + 0.9;
       out.push({
-        lat: ARC_CENTER[0] + (r * Math.cos(a)) / 111320,
-        lon: ARC_CENTER[1] + (r * Math.sin(a)) / (111320 * Math.cos(ARC_CENTER[0] * Math.PI / 180)),
-        alt: 1500 + 450 * Math.sin(i * 1.9)
+        lat: site.c[0] + (r * Math.cos(a)) / 111320,
+        lon: site.c[1] + (r * Math.sin(a)) / (111320 * Math.cos(site.c[0] * Math.PI / 180)),
+        alt: site.alt + 450 * Math.sin(i * 1.9)
       });
     }
     return out;
-  })();
+  }
   const arcadeJets = () => Object.keys(AEREI).filter(k => !AEREI[k].drone && !AEREI[k].rotorcraft && !AEREI[k].nonArmato && k !== "A10");
   function apriItaliaArcade() { italyArcadeNext = true; apriItalia(); }
-  function arcadeStart(P) {
-    const g0 = toXZ(ARC_COURSE[0].lat, ARC_COURSE[0].lon), s0 = toXZ(ARC_CENTER[0], ARC_CENTER[1]);
-    const hd = Math.atan2(g0.x - s0.x, -(g0.z - s0.z));
-    P.pos = V3(s0.x, 1500, s0.z); P.vel = V3(Math.sin(hd), 0, -Math.cos(hd)).multiplyScalar(300);
+  function italyStart(P) {
+    const mont = S.cfg.partenza === "mont";
+    if (!italyArcade && !mont) return;   // free flight from Rome keeps the original Italia HD start
+    const site = italySite(), s0 = toXZ(site.c[0], site.c[1]);
+    let hd = site.hdg, v = 250, alt = mont ? 2600 : site.alt;
+    if (italyArcade) {
+      const c0 = arcCourse()[0], g0 = toXZ(c0.lat, c0.lon);
+      hd = Math.atan2(g0.x - s0.x, -(g0.z - s0.z)); v = 300; alt = site.alt;
+    }
+    P.pos = V3(s0.x, alt, s0.z); P.vel = V3(Math.sin(hd), 0, -Math.cos(hd)).multiplyScalar(v);
     P.Q = quatDaAssetto(hd, 0, 0); P.aTerra = false; P.carrello = false; S.thr = 0.9;
   }
   function arcadeRefresh() {
@@ -60,7 +69,7 @@ helper = r'''
   function arcadeBuild() {
     if (!italyArcade || !italyScenario) return;
     const P = S.pl;
-    const gates = ARC_COURSE.map(c => { const q = toXZ(c.lat, c.lon); return { x: q.x, y: c.alt, z: q.z }; });
+    const gates = arcCourse().map(c => { const q = toXZ(c.lat, c.lon); return { x: q.x, y: c.alt, z: q.z }; });
     // jets fly unarmed in this mode
     P.armi = {}; P.colpi = 0; P.flare = 0; P.chaff = 0;
     const group = new THREE.Group(); scene.add(group);
@@ -154,7 +163,7 @@ patch("return italyAirframes.includes(id) && AEREI[id]?.nonArmato === true && !A
       "if (italyArcade) return arcadeJets().includes(id);\n    return italyAirframes.includes(id) && AEREI[id]?.nonArmato === true && !AEREI[id]?.drone;")
 patch("italyAirframes.find(italyAllowed)", "(italyArcade ? arcadeJets() : italyAirframes).find(italyAllowed)")
 patch("partenza:cfg.partenza===\"pista\"?\"pista\":\"volo\",",
-      "partenza:cfg.partenza===\"pista\"&&!italyArcade?\"pista\":\"volo\",")
+      "partenza:cfg.partenza===\"mont\"?\"mont\":cfg.partenza===\"pista\"&&!italyArcade?\"pista\":\"volo\",")
 
 # --- entry points / state reset -------------------------------------------------------------
 patch("italyScenario = makeItalyScenario(SCENARIO_DEFAULT);",
@@ -182,20 +191,20 @@ patch("${italyScenario ? \"ITALIA HD\" : \"FREE FLIGHT\"}",
 patch("\"Volo libero · comandi e viste originali · scenario non armato\"",
       "(italyArcade ? \"Corsa a tempo tra le porte · jet veloci senza armi · Roma e Italia\" : \"Volo libero · comandi e viste originali · scenario non armato\")")
 patch(", [\"pista\", italyScenario ? \"Pista immaginaria\" : \"Sulla pista di Taccola\"]",
-      ", ...(italyArcade ? [] : [[\"pista\", italyScenario ? \"Pista immaginaria\" : \"Sulla pista di Taccola\"]])")
+      ", ...(italyScenario ? [[\"mont\", \"In volo · Montebelluna\"]] : []), ...(italyArcade ? [] : [[\"pista\", italyScenario ? \"Pista immaginaria\" : \"Sulla pista di Taccola\"]])")
 patch("const carico = () => { const A = AEREI[p.aereo]||AEREI.F16;",
       "const carico = () => { const A = AEREI[p.aereo]||AEREI.F16;\n      if (italyArcade) { m.querySelector(\"#vl-carico\").textContent = A.nome + \" · SENZA ARMI · \" + A.gmax + \" G · spinta/peso \" + (A.Tab / (A.m * G)).toFixed(2); return; }")
 patch("function istruzioniHtml() {",
       "function istruzioniHtml() {\n    if (italyArcade) return '<div class=\"vl-help\"><h4>Arcade · porte a tempo</h4><p>Attraversa le porte nell\\'ordine: la porta gialla è la prossima, ogni porta dà punti e +16 s. Il rombo giallo e la freccia ti indicano dove andare. Se il tempo finisce o ti schianti, la corsa termina. Comandi originali: frecce/WASD cloche · Q/E pedaliera · R/F manetta · V visuale · P/Esc pausa. Su mobile cloche e manetta originali.</p></div>';")
 
 # --- spawn, per-frame update, HUD, end screen -----------------------------------------------
-patch("P.M = 0; P.agl = 0; P.qbar = 0;", "if (italyArcade && italyScenario) arcadeStart(P);\n    P.M = 0; P.agl = 0; P.qbar = 0;")
+patch("P.M = 0; P.agl = 0; P.qbar = 0;", "if (italyScenario) italyStart(P);\n    P.M = 0; P.agl = 0; P.qbar = 0;")
 patch("creaGiocatore(); creaNemici(cfg.nemici || 0);", "creaGiocatore(); creaNemici(cfg.nemici || 0); arcadeBuild();")
 patch("S.t += dtR;", "S.t += dtR; arcadeTick(dtR);")
 patch("function disegnaHud() {", "function disegnaHud() { disegnaHudBase(); arcadeHud(); }\n  function disegnaHudBase() {")
 patch("function fineMissione(titolo, motivo) {", "function fineMissione(titolo, motivo) {\n    if (S && S.arc && !S.fine) return arcadeEnd(titolo, motivo);")
 patch("messaggio(cfg.ora === \"notte\" ? \"NOTTE · NVG: tasto N\" : italyScenario ? \"VOLO LIBERO · ROMA\"",
-      "messaggio(cfg.ora === \"notte\" ? \"NOTTE · NVG: tasto N\" : italyArcade ? \"VIA! ATTRAVERSA LE PORTE\" : italyScenario ? \"VOLO LIBERO · ROMA\"")
+      "messaggio(cfg.ora === \"notte\" ? \"NOTTE · NVG: tasto N\" : italyArcade ? \"VIA! ATTRAVERSA LE PORTE\" : italyScenario ? (cfg.partenza === \"mont\" ? \"VOLO LIBERO · MONTEBELLUNA\" : \"VOLO LIBERO · ROMA\")")
 
 p.write_text(s, encoding="utf-8")
 print("PASS: Italia Arcade gate race added; unarmed jets, original controls and cameras")
