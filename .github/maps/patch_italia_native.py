@@ -32,7 +32,10 @@ helper = '''
     if (!italyScenario) return cfg;
     const aereo = italyAllowed(cfg.aereo) ? cfg.aereo : italyAirframes.find(italyAllowed);
     if (!aereo) throw new Error("Nessun velivolo ricreativo non armato disponibile");
-    return {...cfg, aereo, base:"ITALIA-CIV", nemici:0, sam:false};
+    return {aereo, base:"ITALIA-CIV", nemici:0, sam:false, diff:"recluta",
+      partenza:cfg.partenza==="pista"?"pista":"volo",
+      ora:cfg.ora==="notte"?"notte":"giorno",
+      comandi:cfg.comandi==="tilt"?"tilt":"touch", inverti:!!cfg.inverti, audio:cfg.audio!==false};
   }
   function makeItalyScenario(original) {
     const sc = JSON.parse(JSON.stringify(original));
@@ -47,8 +50,10 @@ helper = '''
     sc.basi = [{id:"ITALIA-CIV", nome:"Pista immaginaria", lato:"BLUE",lat:41.78,lon:12.42}];
     sc.piani = {BLUE:null,RED:null};
     sc.tipi = {};
+    delete sc.znpp;
+    delete sc.lezione;
     sc.meteo = {...sc.meteo, vento_kt:0, temporali_costa:false};
-    // Approximate country-sized game projection and coarse base tiles.
+    // shortcut: approximate country-sized game projection and coarse base tiles; upgrade only with a tested geographic renderer.
     // The existing bounded terrain streamer adds detail near the camera.
     sc.mappa5 = {id:"italia-civil", nome:"Italia HD", centro, lato_m:1650000,
       area_km2:2722500, quotaInizioM:4000, hasMonuments:false};
@@ -110,6 +115,15 @@ patch('const toXZ = (lat, lon) => ({ x: (lon - TERRA.lon0) * mLon(), z: -(lat - 
     return {x:(b.x-a.x)*m,z:(b.y-a.y)*m};
   };''')
 patch('<button class="vl-sec" id="vl-ondata">', '<button class="vl-sec" id="vl-ondata" ${italyScenario ? "hidden disabled" : ""}>')
+# Hide any combat-only pause button even when a theme overrides the hidden attribute.
+css = root / "index.html"
+html = css.read_text(encoding="utf-8")
+if 'id="italia-native-style"' in html:
+    raise RuntimeError("Italy style already applied")
+if html.count("</head>") != 1:
+    raise RuntimeError("Missing HTML head")
+html = html.replace("</head>", '<style id="italia-native-style">#volo.vl-italia [hidden],#volo.vl-italia #vl-ondata{display:none!important}</style>\n</head>', 1)
 s += '\nwindow.CENTURION_ITALIA_NATIVE = {open: () => VOLO.apriItalia()};\n'
+css.write_text(html, encoding="utf-8")
 p.write_text(s, encoding="utf-8")
 print("PASS: native Italy entry; original controls, aircraft and cameras; no saved scenario mutation")
