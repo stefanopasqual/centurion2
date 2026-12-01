@@ -58,10 +58,12 @@
     // Maximum mode is opt-in for Free Flight. Other 3D views keep the
     // balanced configuration and its existing mobile memory profile.
     const ultra=opts.quality==="maximum";
-    const maxTiles=ultra?(isLow?26:mobile?(budget==="ultra"?58:44):80):profile.maxTiles;
+    const customLevels=Array.isArray(opts.levels)&&opts.levels.length>=2?opts.levels:null;
+    const maxTiles=customLevels&&opts.maxTiles>0?opts.maxTiles:
+      ultra?(isLow?26:mobile?(budget==="ultra"?58:44):80):profile.maxTiles;
     const parallel=ultra?(isLow?4:mobile?7:9):profile.concurrent;
     const half=Number.isFinite(opts.half)&&opts.half>0?opts.half:Infinity;
-    const levels=ultra?
+    const levels=customLevels?customLevels:ultra?
       [[12,1,Math.max(48,profile.segmentBase),.7],
        [15,2,isLow?48:80,1.2],
        [isLow?16:17,2,isLow?28:48,2.2]]:
@@ -138,6 +140,18 @@
       }
       return NaN;
     }
+    function lowerH(entry,x,z){
+      // Blend tile borders to the next coarser measured tile, not to a
+      // kilometre-scale base mesh, so wide LOD steps do not tear at seams.
+      const idx=levels.findIndex(l=>l[0]===entry.z);
+      for(let i=idx-1;i>=0;i--){
+        const m=world[levels[i][0]];
+        const ix=Math.floor(m.ref.x+x/m.size),iy=Math.floor(m.ref.y+z/m.size);
+        const e=tiles.get(key(levels[i][0],ix,iy));
+        if(e&&e.grid&&!e.disposed)return sampleHeight(e,x,z);
+      }
+      return baseH(x,z);
+    }
     function build(entry){
       if(closed||entry.disposed||!entry.grid)return;
       const pos=coords(entry.z,entry.x,entry.y),size=pos.size;
@@ -152,7 +166,7 @@
         const u=clamp(lx/size+.5,0,1),v=clamp(.5+lz/size,0,1);
         const hi=sampleGrid(entry,u,v);
         const edge=clamp(min(u,1-u,v,1-v)*8,0,1);
-        const lo=baseH(x,z);
+        const lo=customLevels?lowerH(entry,x,z):baseH(x,z);
         vertices.setY(j,hi*edge+lo*(1-edge)+entry.lift);
       }
       vertices.needsUpdate=true;geo.computeVertexNormals();geo.computeBoundingSphere();
@@ -206,7 +220,9 @@
       for(const lev of levels){
         // At cruising altitudes prioritize the broad satellite view;
         // ground-level detail is streamed again automatically on descent.
-        if(ultra && lev===levels[2] && opts.altitudeAGL &&
+        if(customLevels){
+          if(lev[5]>0&&opts.altitudeAGL&&opts.altitudeAGL()>lev[5])continue;
+        }else if(ultra && lev===levels[2] && opts.altitudeAGL &&
           opts.altitudeAGL()>2200)continue;
         const [zz,rad,seg,lift]=lev,m=world[zz];
         const cx=Math.floor(m.ref.x+x/m.size),cy=Math.floor(m.ref.y+z/m.size);
@@ -224,7 +240,13 @@
       const ordered=(lev)=>sorted.filter(t=>t.z===lev[0])
         .sort((a,b)=>a.dist-b.dist);
       let chosen;
-      if(ultra){
+      if(customLevels){
+        chosen=[];
+        for(const lev of levels){
+          const w=lev[4]>0?lev[4]:1/levels.length;
+          chosen=chosen.concat(ordered(lev).slice(0,Math.max(4,Math.floor(maxTiles*w))));
+        }
+      }else if(ultra){
         const coarse=ordered(levels[0]).slice(0,Math.max(3,Math.floor(maxTiles*.15)));
         const medium=ordered(levels[1]).slice(0,Math.max(7,Math.floor(maxTiles*.42)));
         const fine=ordered(levels[2]).slice(0,maxTiles-coarse.length-medium.length);
@@ -253,7 +275,8 @@
         const tile=tiles.get(k);
         if(!tile.started)queue.push(tile);
       }
-      queue.sort((a,b)=>a.dist-b.dist||b.z-a.z);
+      // Custom pyramids load coarse levels first so finer tiles can blend to them.
+      queue.sort(customLevels?(a,b)=>a.z-b.z||a.dist-b.dist:(a,b)=>a.dist-b.dist||b.z-a.z);
       next();
     }
     function dispose(){
