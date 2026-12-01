@@ -25,8 +25,11 @@ let italyOpened=0;state.window.CENTURION_ITALIA_HD={openFlight(){italyOpened++}}
 state.VOLO.stato=null;
 api.openFree();assert.equal(cards.children.length,3);assert.equal(cards.children[0].id,'italia-hd-free');
 const beforeRebuild=counts.rebuild;
-cards.children[0].children[0].onclick();
+assert.equal(cards.children[0].children[2].children.length,1);
+assert.equal(cards.children[0].children[2].children[0].textContent,'🕹 Volo libero');
+assert.equal(cards.children[0].style.cssText,cards.children[1].style.cssText);
+cards.children[0].children[2].children[0].onclick();
 assert.equal(italyOpened,1);assert.equal(counts.rebuild,beforeRebuild);assert.equal(modal.style.display,'none');
-state.VOLO.stato={};answer=false;api.openFree();cards.children[0].children[0].onclick();assert.equal(italyOpened,1);
+state.VOLO.stato={};answer=false;api.openFree();cards.children[0].children[2].children[0].onclick();assert.equal(italyOpened,1);
 api.open();assert.equal(cards.children.length,2);
-console.log('PASS Italy HD opens isolated scenic mode only from Free Flight picker');
+console.log('PASS Italy HD shares Free Flight map cards without scenario translation');

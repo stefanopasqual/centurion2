@@ -8,6 +8,7 @@ source=Path(__file__).parent
 (root/"js"/"home_hub.js").write_bytes((source/"home_hub.js").read_bytes())
 (root/"css"/"home_hub.css").write_bytes((source/"home_hub.css").read_bytes())
 (root/"js"/"test_center.js").write_bytes((source/"test_center.js").read_bytes())
+(root/"js"/"italia_fleet.js").write_bytes((source/"italia_fleet.js").read_bytes())
 (root/"js"/"italia_hd.js").write_bytes((source/"italia_hd.js").read_bytes())
 (root/"css"/"test_center.css").write_bytes((source/"test_center.css").read_bytes())
 subprocess.run(["node", "--test", str(source/"test_center.test.cjs"), str(source/"italia_hd.test.cjs")], check=True)
@@ -24,6 +25,7 @@ if js not in html:
 for marker, anchor in (
     ('<link rel="stylesheet" href="css/test_center.css">','</head>'),
     ('<script src="js/test_center.js"></script>','</body>'),
+    ('<script src="js/italia_fleet.js"></script>','</body>'),
     ('<script src="js/italia_hd.js"></script>','</body>'),
 ):
     if marker not in html:

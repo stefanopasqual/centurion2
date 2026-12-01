@@ -44,6 +44,8 @@ test("home entry and staging include Italy HD; no mission or flight-engine depen
   assert.match(home,/flight.insertAdjacentElement\('afterend', italy\)/);
   assert.match(home,/CENTURION_ITALIA_HD.openFlight\(\)/);
   assert.match(patch,/src="js\/italia_hd.js"/);
+  assert.match(patch,/src="js\/italia_fleet.js"/);
+  assert.ok(patch.indexOf('src="js/italia_fleet.js"')<patch.indexOf('src="js/italia_hd.js"'));
   const source=fs.readFileSync(path.join(__dirname,"italia_hd.js"),"utf8");
   assert.doesNotMatch(source,/\b(?:VOLO|APP|CENTURION_TERRAIN|MAPPA)\./);
 });
@@ -138,4 +140,47 @@ test("home puts Italy immediately after Free Flight and before Helicopter Arcade
   vm.runInNewContext(home.slice(start,end),{flight,document:{createElement:element},toppa:()=>"",window});
   assert.deepEqual(items.map(x=>x.id),["btn-volo-splash","btn-italia-hd","btn-heli-arcade"]);
   items[1].click();assert.equal(opened,1);
+});
+
+test("arcade pilot controls are bounded and deterministic; pause cannot climb",()=>{
+  let s=it.newPilot();
+  for(let i=0;i<200;i++)s=it.pilotStep(s,{moving:true,throttle:1,climb:1,turn:1},.05);
+  assert.equal(s.power,1);assert.equal(s.height,1);assert.ok(s.speed>.99);assert.ok(s.bank>.99);
+  for(let i=0;i<200;i++)s=it.pilotStep(s,{moving:true,throttle:-1,climb:-1,turn:-1},.05);
+  assert.equal(s.power,0);assert.ok(s.speed<.001);assert.ok(s.bank<-.99);
+  const a=it.pilotStep(s,{moving:false,climb:1},.05);
+  assert.equal(a.height,s.height);
+  assert.deepEqual(it.pilotStep(s,{moving:true,climb:1},NaN),s);
+  assert.deepEqual(it.pilotStep(s,{moving:true,climb:1},10),it.pilotStep(s,{moving:true,climb:1},.05));
+});
+test("pilot view changes camera only, with bounded pitch and roll",()=>{
+  const s={...it.newPilot(),bank:1};
+  const a=it.pilotCamera(s,"chase",true),b=it.pilotCamera(s,"cockpit",true),c=it.pilotCamera(s,"cockpit",false);
+  assert.ok(b.pitch>a.pitch&&b.pitch<=70);assert.ok(b.zoom>a.zoom);
+  assert.equal(a.roll,-12);assert.equal(c.roll,0);assert.equal(c.pitch,0);
+});
+test("keyboard and direct touch controls share bounded normalized axes without a pad",()=>{
+  assert.deepEqual(it.pilotInput({moving:true,right:true,up:true,more:true},{turn:.5,climb:.5}),{moving:true,turn:1,climb:1,throttle:1});
+  assert.deepEqual(it.pilotInput({moving:false},{turn:NaN,climb:NaN}),{moving:false,turn:0,climb:0,throttle:0});
+  assert.equal(it.pilotInput({moving:true},{turn:-5,climb:4}).turn,-1);
+  assert.equal(it.pilotInput({moving:true},{turn:-5,climb:4}).climb,1);
+  assert.doesNotMatch(fs.readFileSync(path.join(__dirname,"italia_hd.js"),"utf8"),/getGamepads|data-action="(?:left|right|up|down|more|less)"/);
+});
+test("hangar catalog uses ready aircraft, local imports and procedural fallback without equipment",()=>{
+  const fleet=require("./italia_fleet.js");
+  const models=["f22","typhoon","weapons","pj-operator","pj-mk18","geran2","ah6-centurion","mh6-centurion","a380"].map(id=>({id,name:id,status:"ready",glb:"models/"+id+".glb"}));
+  models.push({id:"f15e",status:"ready",glb:"https://example.test/other.glb"},{id:"su57",status:"missing",glb:"models/su57.glb"});
+  const entries=fleet.entries({models},["f104","a350","pj-operator"]);
+  const ids=entries.filter(x=>!x.unavailable).map(x=>x.id);
+  for(const id of ["f22","typhoon","mh6-centurion","a380","uav-fixed","uav-quad","f104","a350"])assert.ok(ids.includes(id),id);
+  for(const id of ["weapons","pj-operator","pj-mk18","geran2","ah6-centurion","f15e","su57","j20"])assert.ok(!ids.includes(id),id);
+  assert.equal(entries.find(x=>x.id==="j20").unavailable,true);
+  assert.equal(entries.find(x=>x.id==="f104").local,true);
+});
+test("identifiable equipment nodes are hidden, main airframe remains",()=>{
+  const fleet=require("./italia_fleet.js");
+  const nodes=[{name:"airframe",visible:true},{name:"missile_1",visible:true},{name:"CENTURION_MH6_RESCUER_1",visible:true},{name:"wing",visible:true}];
+  const root={name:"aircraft",visible:true,traverse(cb){cb(this);nodes.forEach(cb);}};
+  fleet.hideEquipment(root);assert.equal(root.visible,true);
+  assert.deepEqual(nodes.map(n=>n.visible),[true,false,false,true]);
 });
