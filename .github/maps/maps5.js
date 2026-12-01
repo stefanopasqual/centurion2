@@ -94,6 +94,12 @@ function show(freeOnly=false){
    modal.style.display="none";
    window.CENTURION_ITALIA_HD.openFlight();
   });
+  add("🏁 Arcade","free",()=>{
+   if(typeof VOLO!=="undefined"&&VOLO.stato&&!window.confirm("Cambiare mappa termina il volo in corso. Continuare?"))return;
+   if(typeof VOLO!=="undefined"&&VOLO.attivo)VOLO.chiudi();
+   modal.style.display="none";
+   window.CENTURION_ITALIA_HD.openArcade();
+  });
  }
  REGIONS.forEach(r=>{
   const {add}=mapCard(r.icon+" "+r.name,r.desc+" · Superficie 10.000 km²");
