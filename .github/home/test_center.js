@@ -85,7 +85,7 @@
           if(original){
             hangar=doc.createElement('button');hangar.type='button';hangar.id='tc-hangar-home';hangar.className='tc-home-card';
             hangar.innerHTML='<span class="big" aria-hidden="true">&#x2302;</span><b>HANGAR 3D</b><small>I velivoli in dettaglio</small>';
-            hangar.addEventListener('click',()=>original.click());
+            hangar.addEventListener('click',()=>(doc.getElementById('ef2000-launcher')||original).click());
             (doc.getElementById('btn-historical-operations')||flight).insertAdjacentElement('afterend',hangar);
           }
         }
