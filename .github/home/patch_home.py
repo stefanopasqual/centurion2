@@ -5,6 +5,11 @@ import sys
 import subprocess
 root=Path(sys.argv[1] if len(sys.argv)>1 else "extracted/site")
 source=Path(__file__).parent
+subprocess.run(["node", str(source/"ai_academy.js")], check=True)
+academy=root/"ai-academy"
+academy.mkdir(exist_ok=True)
+(academy/"index.html").write_bytes((source/"ai_academy.html").read_bytes())
+(academy/"academy.js").write_bytes((source/"ai_academy.js").read_bytes())
 (root/"js"/"home_hub.js").write_bytes((source/"home_hub.js").read_bytes())
 (root/"css"/"home_hub.css").write_bytes((source/"home_hub.css").read_bytes())
 (root/"js"/"test_center.js").write_bytes((source/"test_center.js").read_bytes())

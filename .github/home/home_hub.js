@@ -115,7 +115,7 @@
     new MutationObserver(() => emblemi(roles)).observe(roles, {childList:true});
     new MutationObserver(() => emblemi(multi)).observe(multi, {childList:true, subtree:true});
     const sub = q('#splash .splash-sub');
-    if (sub) sub.textContent = 'Seleziona Volo libero, Elicotteri Arcade, Italia HD, Missioni storiche, Hangar o un ruolo.';
+    if (sub) sub.textContent = 'Seleziona Volo libero, Elicotteri Arcade, Italia HD, Missioni storiche, AI Flight Academy, Hangar o un ruolo.';
 
     toggle = document.createElement('button');
     toggle.type = 'button';
@@ -152,6 +152,13 @@
       else window.alert('Missioni storiche: scegli il livello Costruttori con Cambia accesso.');
     });
     roles.appendChild(historical);
+    const academy = document.createElement('button');
+    academy.type = 'button';
+    academy.id = 'btn-ai-academy';
+    academy.className = 'home-card';
+    academy.innerHTML = '<span class="big">' + EMBLEMI.TRAINER + '</span><b>AI FLIGHT ACADEMY</b><small>Laboratorio IA didattico · apprendimento per rinforzo</small>';
+    academy.addEventListener('click', () => location.assign('ai-academy/index.html'));
+    roles.appendChild(academy);
     const net = q('#centurion-trainer-network');
     net.appendChild(modes);
     net.appendChild(multi);
