@@ -41,3 +41,14 @@ test('historical report and limitations remain visible',()=>{
 });
 
 test('historical collection stays adjacent to Free Flight, before Hangar and Test Center',()=>{const f=fixture(1),hist=f.element('btn-historical-operations');f.flight.insertAdjacentElement('afterend',hist);api.install(f.doc,f.win);const hangar=f.element('centurion-hangar-home');hist.insertAdjacentElement('afterend',hangar);f.win.notify();assert.deepEqual(f.row.children.map(x=>x.id),['btn-volo-splash','btn-historical-operations','centurion-hangar-home','centurion-test-center-home']);});
+
+
+test('ungated Hangar opens the dedicated 3D launcher even when it loads later',()=>{
+ const f=fixture();let originalClicks=0,launcherClicks=0;
+ f.original.addEventListener('click',()=>originalClicks++);
+ api.install(f.doc,f.win);
+ const launcher=f.element('ef2000-launcher');f.roots.set(launcher.id,launcher);
+ launcher.addEventListener('click',()=>launcherClicks++);
+ f.roots.get('tc-hangar-home').click();
+ assert.equal(launcherClicks,1);assert.equal(originalClicks,0);
+});
