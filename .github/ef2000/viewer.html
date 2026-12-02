@@ -242,7 +242,9 @@ function place(glb){clear();aircraft=glb.scene;if(selected.info)$('#hint').textC
    note(n ? 'Eurofighter Typhoon · vernice grigia · carrello retratto' : 'Eurofighter originale · vernice non applicata');
   }catch(e){console.warn('Eurofighter vernice:',e);note('Eurofighter originale · vernice non applicata');}
  }else note(selected.localPreview?'Modello storico originale · carrello e livrea preservati · orbita e zoom attivi':selected.drone?'GLB UAV importato · orbita e zoom attivi':(selected.id==='pilota'||selected.persona?'Personale 3D · orbita e zoom attivi':'Modello 3D originale · carrello retratto · orbita e zoom attivi'));
- applyLivery();syncLiveryUI();}
+ applyLivery();syncLiveryUI();
+ if(selected.attach)$('#hint').textContent+=' · Accessori caricati: '+(glb.equip||[]).filter(Boolean).length+'/'+selected.attach.length;
+}
 // Livrea CENTURION applicata al velivolo caricato (solo ala fissa, se attiva globalmente o per questo velivolo).
 function applyLivery(){
  if(liveryHandle){try{liveryHandle.dispose();}catch(e){}liveryHandle=null;}
@@ -267,6 +269,10 @@ function showDrone(m,created){
  $('#floor').textContent='Trascina per ruotare · Pizzica per zoom · Eliche e sensori animati';
  note('UAV procedurale originale · nessun armamento · orbita e zoom attivi');
 }
+async function loadDisplayExtras(glb,m){
+ if(m.id==='mh6-centurion'){try{glb.rescueCrew=(await loader.loadAsync('../models/pj-operator.glb')).scene;}catch(e){console.warn('MH6 crew asset unavailable',e);}}
+ if(m.attach){glb.equip=await Promise.all(m.attach.map(a=>loader.loadAsync(a.glb).then(g=>Object.assign({},a,{scene:g.scene})).catch(e=>{console.warn('Equipaggiamento non caricato',a.glb,e);return null;})));}
+}
 async function openModel(m){const id=++token;selected=m;$('#hint').textContent='Caricamento 3D: GLB locale, file importato oppure anteprima Sketchfab.';$('#title').textContent=m.name;$('#credit').textContent=m.id?.startsWith('a3')&&m.id!=='a380'?'GLB importato localmente · diritti e licenza originali da verificare':(m.drone?'CENTURION2 · modello procedurale originale, non armato':(CREDITI[m.id]||'bohmerang / Sketchfab — CC BY-NC-SA 4.0'));
  $('#source').onclick=m.url?()=>window.open(m.url,'_blank','noopener,noreferrer'):null;document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active',b.dataset.id===m.id));note('Caricamento '+m.name+'…');try{let stored=null;
  try{stored=await readStored(m.id==='pilota'?'pilota-v2':m.id);}catch(err){console.warn('Archivio locale non accessibile',err);}
@@ -288,15 +294,15 @@ async function openModel(m){const id=++token;selected=m;$('#hint').textContent='
    return;
  }
  if(stored && m.id!=='typhoon'){
-  try{const g=await loader.parseAsync(await stored.arrayBuffer(),'');if(m.id==='mh6-centurion'){try{g.rescueCrew=(await loader.loadAsync('../models/pj-operator.glb')).scene;}catch(e){console.warn('MH6 crew asset unavailable',e);}}if(id===token)place(g);return;}
+  try{const g=await loader.parseAsync(await stored.arrayBuffer(),'');if(id!==token)return;await loadDisplayExtras(g,m);if(id===token)place(g);return;}
   catch(err){if(m.id!=='pilota')throw err;console.warn('Pilota salvato non valido, carico il modello incluso',err);}
  }if(m.drone){
   const factory=await ensureDroneFactory();
   if(id===token){showDrone(m,factory.drone(m.drone==='quad'));return;}
  }
  const glb=await loader.loadAsync(m.glb||('../models/'+m.id+'.glb'));
- if(m.id==='mh6-centurion'){try{glb.rescueCrew=(await loader.loadAsync('../models/pj-operator.glb')).scene;}catch(e){console.warn('MH6 crew asset unavailable',e);}}
- if(m.attach){glb.equip=await Promise.all(m.attach.map(a=>loader.loadAsync(a.glb).then(g=>Object.assign({},a,{scene:g.scene})).catch(e=>{console.warn('Equipaggiamento non caricato',a.glb,e);return null;})));}
+ if(id!==token)return;
+ await loadDisplayExtras(glb,m);
  if(id===token){place(glb);return;}}catch(e){if(id!==token)return;clear();const match=(m.url||'').match(/([0-9a-f]{32})(?:\/embed)?$/i);
  if(match){
    const f=document.createElement('iframe');
@@ -395,7 +401,7 @@ $('#airbus-export').onclick=async()=>{
 $('#import').onclick=()=>$('#upload').click();$('#upload').onchange=async()=>{const f=$('#upload').files[0];if(!f)return;
  // Keep the import tied to its aircraft and invalidate any older model load.
  const target=selected,id=++token;$('#import').disabled=true;
- try{note('Importazione '+f.name+'…');const g=await loader.parseAsync(await f.arrayBuffer(),'');if(id===token)place(g);
+ try{note('Importazione '+f.name+'…');const g=await loader.parseAsync(await f.arrayBuffer(),'');if(id===token){await loadDisplayExtras(g,target);if(id===token)place(g);}
  const archived=await archiveImportedAirbus(f,target.id);
  await saveStored(target.id==='pilota'?'pilota-v2':target.id,f);
  await refreshLocalAirbusMenu();
