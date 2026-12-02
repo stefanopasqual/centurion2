@@ -25,7 +25,7 @@ function parse(name) {
   const match = html.match(/\{id:'pilota'[^\n]+\}/);
   assert(match, 'pilot entry missing');
   const model = vm.runInNewContext('(' + match[0] + ')');
-  const start = html.indexOf('async function openModel(m)');
+  const start = html.indexOf('async function loadDisplayExtras(glb,m)');
   const end = html.indexOf('\nfor(const m of MODELS)', start);
   assert(start >= 0 && end > start, 'hangar selection function missing');
   const code = html.slice(start, end) + '\nthis.testOpenModel = openModel;';
