@@ -52,7 +52,10 @@ jobs:
           sparse-checkout: physics-lab
           persist-credentials: false
       - name: Independent numerical physics regression
-        run: node --test qa-physics-lab/physics-lab/test.mjs
+        shell: bash
+        run: |
+          set -o pipefail
+          node --test qa-physics-lab/physics-lab/test.mjs qa-physics-lab/physics-lab/advanced.test.mjs qa-physics-lab/physics-lab/nesc02.test.mjs | tee academy-generic-physics.tap
       - name: Catalogue and map menu matrix (mocked renderer)
         run: node .github/home/academy-visual-matrix.cjs --browser
       - name: Run timed isolated grid QA
@@ -67,6 +70,7 @@ jobs:
           path: |
             academy-endurance-report.json
             academy-visual-matrix-report.json
+            academy-generic-physics.tap
           if-no-files-found: warn
   science-reference:
     runs-on: ubuntu-24.04
@@ -91,4 +95,35 @@ jobs:
         with:
           name: science-reference-report
           path: science-reference-report.json
+          if-no-files-found: warn
+  generic-physics-browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, firefox, webkit]
+    steps:
+      - name: Checkout pinned isolated educational laboratory
+        uses: actions/checkout@v4
+        with:
+          ref: 6c25e15b8a2f12818a1f70c6664a719228d1cc61
+          sparse-checkout: physics-lab
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --prefix physics-lab --no-save --package-lock=false --ignore-scripts playwright@1.56.1
+      - run: physics-lab/node_modules/.bin/playwright install --with-deps ${{ matrix.engine }}
+      - name: Check generic numerical reproducibility in browser
+        shell: bash
+        run: |
+          set -o pipefail
+          node physics-lab/browser.test.mjs ${{ matrix.engine }} | tee generic-browser-${{ matrix.engine }}.log
+      - name: Archive independent laboratory measurements
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: generic-physics-browser-${{ matrix.engine }}
+          path: generic-browser-${{ matrix.engine }}.log
           if-no-files-found: warn
