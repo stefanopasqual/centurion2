@@ -29,6 +29,10 @@ function academy(seed = 42) {
   return {size,start,goal,train,evaluate,stats:()=>({episodes,wins,recent:recent.length?Math.round(100*recent.reduce((a,b)=>a+b,0)/recent.length):0})};
 }
 
+const ENDURANCE_MS=180*60*1000;
+function enduranceClass(){
+  return Array.from({length:12},(_,i)=>{const a=academy(42+i);a.train(600);return a;});
+}
 function cohort(){
   const agents=Array.from({length:12},(_,i)=>({id:i+1,game:academy(42+i)}));
   const curve=[{episodes:0,optimal:0}];
@@ -53,10 +57,17 @@ if(typeof module!=='undefined' && require.main===module){
   assert.ok(report.agents.every(a=>a.episodes===600&&a.success&&a.moves===10));
   assert.equal(report.agents.reduce((n,a)=>n+a.wins,0),7178);
   assert.deepEqual(report,cohort());
-  console.log('PASS AI Academy: deterministic training, shortest grid path, 12-agent cohort');
+  const pilots=enduranceClass();
+  for(let i=0;i<1200;i++){
+    const a=pilots[i%pilots.length],r=a.evaluate();
+    assert.ok(r.success&&r.path.length===11);
+    a.train(1);
+  }
+  assert.ok(pilots.every(a=>a.stats().episodes===700));
+  console.log('PASS AI Academy: deterministic training, shortest grid path, 12-agent cohort and endurance rotation');
 }
 if(typeof document!=='undefined'){
-  let game=academy(), timer=null;
+  let game=academy(), timer=null, endurance=null;
   const el=id=>document.getElementById(id);
   function draw(position,trail=[]){
     el('board').replaceChildren();
@@ -93,8 +104,46 @@ if(typeof document!=='undefined'){
       li.textContent='Agente '+b.id+' · benchmark '+(agent?.success?'PASS':'FAIL')+' · lotto QA '+b.passed+'/'+b.total;
       return li;
     }));
-    el('inspection-open').disabled=false;
+    el('inspection-open').disabled=endurance?.state==='running';
   }
+  const enduranceControls=['train1','train100','train500','replay','reset','endurance-start','inspection-open'];
+  function enduranceReport(){
+    const r=endurance,out=el('endurance-status');
+    if(!r)return;
+    const elapsed=Math.min(ENDURANCE_MS,Math.max(0,performance.now()-r.started));
+    const data={state:r.state,replays:r.replays,failures:r.failures,episodes:r.episodes,seconds:Math.floor(elapsed/1000),counts:r.counts.slice()};
+    out.dataset.report=JSON.stringify(data);
+    out.textContent=(r.state==='running'?'In esecuzione':r.state==='complete'?'Completato':'Fermato')+' · '+data.seconds+' / 10800 s · agente '+(r.agent+1)+'/12 · replay '+r.replays+' · errori '+r.failures+' · episodi '+r.episodes;
+  }
+  function finishEndurance(state){
+    if(endurance?.state!=='running')return;
+    stop();endurance.state=state;
+    for(const id of enduranceControls)el(id).disabled=id==='inspection-open'&&!window.CENTURION_ITALIA_HD?.inspectionBatches;
+    el('endurance-stop').disabled=true;enduranceReport();
+  }
+  function startEndurance(){
+    if(endurance?.state==='running')return;
+    stop();
+    const agents=enduranceClass();
+    endurance={agents,started:performance.now(),agent:0,index:0,result:agents[0].evaluate(),counts:Array(12).fill(0),replays:0,failures:0,episodes:7200,state:'running'};
+    for(const id of enduranceControls)el(id).disabled=true;
+    el('endurance-stop').disabled=false;
+    const r=endurance;
+    draw(r.result.path[0],[r.result.path[0]]);enduranceReport();
+    timer=setInterval(()=>{
+      if(performance.now()-r.started>=ENDURANCE_MS){finishEndurance('complete');return;}
+      if(r.index+1<r.result.path.length){
+        r.index++;draw(r.result.path[r.index],r.result.path.slice(0,r.index+1));return;
+      }
+      r.replays++;r.counts[r.agent]++;
+      if(!r.result.success||r.result.path.length!==11)r.failures++;
+      r.agents[r.agent].train(1);r.episodes++;
+      r.agent=(r.agent+1)%r.agents.length;r.result=r.agents[r.agent].evaluate();r.index=0;
+      draw(r.result.path[0],[r.result.path[0]]);enduranceReport();
+    },150);
+  }
+  el('endurance-start').onclick=startEndurance;
+  el('endurance-stop').onclick=()=>finishEndurance('stopped');
   el('cohort-run').onclick=renderCohort;
   el('inspection-open').onclick=()=>{
     const label={loading:'Caricamento',rendering:'Rendering',idle:'Stabile',error:'Errore dati', 'context-lost':'Contesto WebGL perso',unavailable:'Non disponibile',closed:'Sessione chiusa'};

@@ -1,0 +1,52 @@
+'use strict';
+const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),assert=require('node:assert/strict');
+const {pathToFileURL}=require('node:url');
+const {chromium}=require('playwright');
+const mode=process.argv[2];
+assert.ok(mode==='smoke'||mode==='full');
+const duration=mode==='full'?180*60*1000:60*1000;
+const reportPath=path.resolve('academy-endurance-report.json');
+const report={mode,expectedMinutes:duration/60000,environment:'isolated abstract grid',samples:[],errors:[],status:'FAIL'};
+const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'academy-'));
+let browser;
+(async()=>{
+  for(const dir of ['ai-academy','js','css'])fs.mkdirSync(path.join(tmp,dir));
+  for(const [src,dest] of [['ai_academy.html','ai-academy/index.html'],['ai_academy.js','ai-academy/academy.js'],['italia_hd.js','js/italia_hd.js'],['home_hub.css','css/home_hub.css']])fs.copyFileSync(path.join(__dirname,src),path.join(tmp,dest));
+  browser=await chromium.launch();
+  const page=await browser.newPage({viewport:{width:844,height:390},isMobile:true,hasTouch:true});
+  await page.route(/^https?:/,route=>route.abort());
+  page.on('pageerror',e=>report.errors.push(e.message));
+  page.on('crash',()=>report.errors.push('browser page crashed'));
+  await page.goto(pathToFileURL(path.join(tmp,'ai-academy/index.html')).href);
+  assert.match(await page.locator('#inspection-summary').textContent(),/432\/432/);
+  await page.locator('#endurance-start').click();
+  const get=()=>page.locator('#endurance-status').evaluate(el=>JSON.parse(el.dataset.report));
+  const started=Date.now();
+  let prev=await get();
+  while(Date.now()-started<duration){
+    await new Promise(resolve=>setTimeout(resolve,Math.min(30000,Math.max(1,duration-(Date.now()-started)))));
+    const cur=await get();
+    report.samples.push(cur);
+    assert.deepEqual(report.errors,[]);
+    assert.equal(cur.failures,0);
+    assert.ok(cur.replays>prev.replays,'no replay progress');
+    assert.equal(cur.episodes,7200+cur.replays);
+    assert.equal(cur.counts.reduce((n,x)=>n+x,0),cur.replays);
+    prev=cur;
+    fs.writeFileSync(reportPath,JSON.stringify(report,null,2));
+    if(cur.state==='complete')break;
+  }
+  if(mode==='smoke')await page.locator('#endurance-stop').click();
+  else await page.waitForFunction(()=>JSON.parse(document.getElementById('endurance-status').dataset.report).state==='complete',{},{timeout:20000});
+  const final=await get();
+  assert.equal(final.state,mode==='full'?'complete':'stopped');
+  assert.ok(final.counts.every(n=>n>0),'all 12 agents must run');
+  assert.equal(final.failures,0);
+  assert.deepEqual(report.errors,[]);
+  report.final=final;report.status='PASS';
+  console.log('PASS Academy endurance',JSON.stringify(final));
+})().catch(e=>{report.errors.push(e.message);console.error(e);process.exitCode=1;}).finally(async()=>{
+  fs.writeFileSync(reportPath,JSON.stringify(report,null,2));
+  if(browser)await browser.close();
+  fs.rmSync(tmp,{recursive:true,force:true});
+});

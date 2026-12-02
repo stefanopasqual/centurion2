@@ -1,0 +1,47 @@
+name: AI Academy daily endurance (abstract lab)
+on:
+  schedule:
+    - cron: '17 2 * * *'
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'Full: 180 minutes; smoke: 1 minute'
+        type: choice
+        options: [full, smoke]
+        default: full
+  push:
+    branches: [main]
+    paths:
+      - '.github/home/ai_academy.js'
+      - '.github/home/ai_academy.html'
+      - '.github/home/academy-endurance.cjs'
+      - '.github/workflows/academy-endurance.yml'
+permissions:
+  contents: read
+concurrency:
+  group: academy-endurance
+  cancel-in-progress: false
+jobs:
+  isolated-academy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 195
+    steps:
+      - uses: actions/checkout@v4
+      - name: Node unit tests
+        run: node .github/home/ai_academy.js
+      - name: Install headless browser
+        working-directory: .github/home
+        run: |
+          npm install --no-save --ignore-scripts playwright@1.56.1
+          npx playwright install --with-deps chromium
+      - name: Run timed isolated grid QA
+        env:
+          MODE: ${{ github.event_name == 'schedule' && 'full' || github.event.inputs.mode || 'smoke' }}
+        run: node .github/home/academy-endurance.cjs "$MODE"
+      - name: Upload Academy report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: academy-endurance-report
+          path: academy-endurance-report.json
+          if-no-files-found: warn
