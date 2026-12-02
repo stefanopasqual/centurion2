@@ -15,6 +15,10 @@ on:
       - '.github/home/ai_academy.js'
       - '.github/home/ai_academy.html'
       - '.github/home/academy-endurance.cjs'
+      - '.github/home/academy-visual-matrix.cjs'
+      - '.github/home/italia_hd.js'
+      - '.github/home/italia_fleet.js'
+      - '.github/maps/**'
       - '.github/workflows/academy-endurance.yml'
 permissions:
   contents: read
@@ -23,7 +27,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   isolated-academy:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 195
     steps:
       - uses: actions/checkout@v4
@@ -34,6 +38,21 @@ jobs:
         run: |
           npm install --no-save --ignore-scripts playwright@1.56.1
           npx playwright install --with-deps chromium
+      - name: Map rendering configuration and interface unit tests
+        run: |
+          node --test .github/home/italia_hd.test.cjs .github/home/test_center.test.cjs
+          node .github/maps/test_italia_terrain_governor.cjs
+      - name: Checkout isolated generic rigid-body laboratory
+        uses: actions/checkout@v4
+        with:
+          ref: 6c25e15b8a2f12818a1f70c6664a719228d1cc61
+          path: qa-physics-lab
+          sparse-checkout: physics-lab
+          persist-credentials: false
+      - name: Independent numerical physics regression
+        run: node --test qa-physics-lab/physics-lab/test.mjs
+      - name: Catalogue and map menu matrix (mocked renderer)
+        run: node .github/home/academy-visual-matrix.cjs --browser
       - name: Run timed isolated grid QA
         env:
           MODE: ${{ github.event_name == 'schedule' && 'full' || github.event.inputs.mode || 'smoke' }}
@@ -43,5 +62,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: academy-endurance-report
-          path: academy-endurance-report.json
+          path: |
+            academy-endurance-report.json
+            academy-visual-matrix-report.json
           if-no-files-found: warn
