@@ -186,3 +186,17 @@ test("identifiable equipment nodes are hidden, main airframe remains",()=>{
   fleet.hideEquipment(root);assert.equal(root.visible,true);
   assert.deepEqual(nodes.map(n=>n.visible),[true,false,false,true]);
 });
+
+test("Academy exploration assigns 12 static bounds checks without flight or route",()=>{
+  const batches=it.inspectionBatches();
+  assert.equal(batches.length,12);
+  assert.equal(batches.reduce((n,b)=>n+b.passed,0),432);
+  assert.deepEqual(batches.map(b=>b.id),Array.from({length:12},(_,i)=>i+1));
+  assert.ok(batches.every(b=>Object.keys(b).sort().join(",")==="id,passed,total"&&b.total===36));
+  assert.equal(it.inspectionBatches(it.ITALY,[[0,0],[1,1]]).reduce((n,b)=>n+b.passed,0),0);
+  const html=fs.readFileSync(path.join(__dirname,"ai_academy.html"),"utf8");
+  assert.ok(html.indexOf('src="../js/italia_hd.js"')<html.indexOf('src="academy.js"'));
+  const viewer=fs.readFileSync(path.join(__dirname,"italia_hd.js"),"utf8");
+  assert.match(viewer,/openInspection:onInspection=>openHome\(\{flight:false,onInspection\}\)/);
+  assert.match(viewer,/const observer=!flight&&typeof onInspection/);
+});

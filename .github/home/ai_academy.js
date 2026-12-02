@@ -83,7 +83,24 @@ if(typeof document!=='undefined'){
     el('cohort-summary').textContent=report.agents.length+' agenti | '+total.toLocaleString('it-IT')+' episodi | '+wins.toLocaleString('it-IT')+' successi ('+(100*wins/total).toLocaleString('it-IT',{maximumFractionDigits:2})+'%) | '+report.curve.at(-1).optimal+'/12 percorsi ottimali';
     el('cohort-curve').textContent=report.curve.map(c=>c.episodes+': '+c.optimal+'/12').join(' · ');
     el('cohort-list').replaceChildren(...report.agents.map(a=>{const li=document.createElement('li');li.textContent='Agente '+a.id+': '+a.wins+'/'+a.episodes+' successi; '+a.moves+' mosse; ultimi 100: '+a.recent+'%';return li;}));
+    const explorer=window.CENTURION_ITALIA_HD;
+    if(!explorer?.inspectionBatches){el('inspection-summary').textContent='Modulo geografico non disponibile';return;}
+    const batches=explorer.inspectionBatches();
+    const passed=batches.reduce((n,b)=>n+b.passed,0),totalPoints=batches.reduce((n,b)=>n+b.total,0);
+    el('inspection-summary').textContent=passed+'/'+totalPoints+' verifiche dei limiti cartografici; nessuna texture o area sorvolata da questi test.';
+    el('inspection-list').replaceChildren(...batches.map(b=>{
+      const li=document.createElement('li'),agent=report.agents.find(a=>a.id===b.id);
+      li.textContent='Agente '+b.id+' · benchmark '+(agent?.success?'PASS':'FAIL')+' · lotto QA '+b.passed+'/'+b.total;
+      return li;
+    }));
+    el('inspection-open').disabled=false;
   }
   el('cohort-run').onclick=renderCohort;
+  el('inspection-open').onclick=()=>{
+    const label={loading:'Caricamento',rendering:'Rendering',idle:'Stabile',error:'Errore dati', 'context-lost':'Contesto WebGL perso',unavailable:'Non disponibile',closed:'Sessione chiusa'};
+    window.CENTURION_ITALIA_HD.openInspection(r=>{
+      el('inspection-live').textContent=(label[r.phase]||'Sessione')+' · frame '+r.frames+' · FPS campionati '+(r.fps??'—')+' · '+r.width+' × '+r.height+' px · eventi idle '+r.idles+' · errori '+r.errors+' · contesti persi '+r.contextLosses;
+    }).catch(()=>{el('inspection-live').textContent='Impossibile aprire il visualizzatore geografico.';});
+  };
   refresh();renderCohort();
 }

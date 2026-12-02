@@ -109,10 +109,28 @@
     if(elapsed>=1000){sample.fps=Math.round(sample.count*1000/elapsed);sample.start=now;sample.count=0;}
     return sample.fps;
   }
-  const api={config,satelliteStyle,withTerrain,selectStyle,cameraStep,qualityProfile,can8k,sampleRender,newPilot,pilotStep,pilotCamera,pilotInput,ROME,ITALY};
+  // Static bounds audit only: no route, tile requests, positions retained or flight interface.
+  function inspectionBatches(bounds=ITALY,allowed=config("map").maxBounds){
+    const [[west,south],[east,north]]=bounds;
+    return Array.from({length:12},(_,i)=>{
+      let passed=0;
+      for(let j=0;j<36;j++){
+        const lon=west+(east-west)*j/35,lat=south+(north-south)*i/11;
+        if(Number.isFinite(lon)&&Number.isFinite(lat)&&lon>=allowed[0][0]&&lon<=allowed[1][0]&&lat>=allowed[0][1]&&lat<=allowed[1][1])passed++;
+      }
+      return {id:i+1,passed,total:36};
+    });
+  }
+  const api={inspectionBatches,config,satelliteStyle,withTerrain,selectStyle,cameraStep,qualityProfile,can8k,sampleRender,newPilot,pilotStep,pilotCamera,pilotInput,ROME,ITALY};
   if(typeof module!=="undefined"&&module.exports)module.exports=api;
   if(typeof window==="undefined")return;
-  async function openHome({flight=false}={}){
+  async function openHome({flight=false,onInspection}={}){
+    const observer=!flight&&typeof onInspection==="function"?onInspection:null;
+    const inspection={frames:0,idles:0,errors:0,contextLosses:0,fps:null,width:0,height:0};
+    let lastReport=-Infinity;
+    function reportInspection(phase){
+      if(observer)try{observer({...inspection,phase});}catch(_){}
+    }
     if(document.getElementById("centurion-italia-hd"))return;
     // Query a small context, then release it; do not allocate an 8K test buffer.
     const gpu={maxWidth:4096,maxHeight:4096};
@@ -212,9 +230,9 @@
     get("close").addEventListener("click",()=>dialog.close());
     dialog.addEventListener("close",()=>{
       closed=true;cancelAnimationFrame(frame);document.removeEventListener("visibilitychange",onVisibility);window.removeEventListener("blur",onBlur);window.removeEventListener("resize",applyQuality);
-      display?.close();if(map){map.remove();map=null;}dialog.remove();focus?.focus?.();
+      display?.close();if(map){map.remove();map=null;}dialog.remove();focus?.focus?.();reportInspection("closed");
     },{once:true});
-    document.body.appendChild(dialog);dialog.showModal();
+    document.body.appendChild(dialog);dialog.showModal();reportInspection("loading");
     try{
       const ml=await import(LIB);
       if(closed)return;
@@ -223,14 +241,23 @@
       window.addEventListener("resize",applyQuality);
       get("quality").addEventListener("click",()=>{if(native8k){native8k=false;ultra=true;}else ultra=!ultra;applyQuality();});
       get("native8k").addEventListener("click",()=>{if(can8k(device())){native8k=!native8k;applyQuality();}});
-      map.on("render",()=>{updateStats(sampleRender(renderSample,performance.now()));});
-      map.on("webglcontextlost",()=>{native8k=false;ultra=false;get("native8k").setAttribute("aria-pressed","false");});
+      map.on("render",()=>{
+        const now=performance.now(),fps=sampleRender(renderSample,now);
+        updateStats(fps);
+        if(observer){
+          inspection.frames++;
+          inspection.fps=fps;
+          const canvas=map.getCanvas();inspection.width=canvas.width;inspection.height=canvas.height;
+          if(now-lastReport>=1000){lastReport=now;reportInspection("rendering");}
+        }
+      });
+      map.on("webglcontextlost",()=>{native8k=false;ultra=false;get("native8k").setAttribute("aria-pressed","false");if(observer){inspection.contextLosses++;reportInspection("context-lost");}});
       map.on("webglcontextrestored",()=>applyQuality());
       applyQuality();
       map.addControl(new ml.NavigationControl({visualizePitch:true}),"top-right");
       map.addControl(new ml.ScaleControl({unit:"metric"}),"bottom-left");
-      map.on("error",()=>{failed=true;message("Alcuni dati non sono disponibili. Controlla la rete o cambia cartografia.");});
-      map.on("idle",()=>{if(!failed)message((kind==="satellite"?"Satellite storico · rilievo DEM":"Cartografia civile · rilievo DEM")+" · "+(native8k?"8K PC":ultra?"Ultra":"Bilanciata"));});
+      map.on("error",()=>{failed=true;message("Alcuni dati non sono disponibili. Controlla la rete o cambia cartografia.");if(observer){inspection.errors++;reportInspection("error");}});
+      map.on("idle",()=>{if(!failed)message((kind==="satellite"?"Satellite storico · rilievo DEM":"Cartografia civile · rilievo DEM")+" · "+(native8k?"8K PC":ultra?"Ultra":"Bilanciata"));if(observer){inspection.idles++;reportInspection("idle");}});
       function switchLayer(next){
         if(kind===next)return;
         kind=next;failed=false;message("Caricamento cartografia…");
@@ -303,10 +330,11 @@
       window.removeEventListener("resize",applyQuality);
       if(map){map.remove();map=null;}
       if(!closed)message("Mappa non disponibile: connessione o WebGL non supportati.");
+      if(observer){inspection.errors++;reportInspection("unavailable");}
       console.warn("ITALIA HD",error);
     }
   }
-  window.CENTURION_ITALIA_HD={openHome,openFlight:()=>{
+  window.CENTURION_ITALIA_HD={openHome,inspectionBatches,openInspection:onInspection=>openHome({flight:false,onInspection}),openFlight:()=>{
     if(window.CENTURION_ITALIA_NATIVE?.open) return window.CENTURION_ITALIA_NATIVE.open();
     window.alert("Italia HD: il modulo Volo libero non è disponibile in questa build.");
   },openArcade:()=>{
