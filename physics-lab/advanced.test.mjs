@@ -29,6 +29,10 @@ test('physical inertia, symmetry tolerance and conditioning',()=>{
   assert.ok(massProperties(1,diag(1,1,3),{physical:false}).condition>=3);
   assert.ok(massProperties(1,diag(1,1,2)).condition<=2.000000001);
   assert.throws(()=>massProperties(1,diag(1e-14,1,1)),/ill-conditioned/);
+  for(const size of [1e-310,1e308]){
+    const scaled=massProperties(1,diag(size,size,size));
+    near(scaled.condition,1,1e-12);near(scaled.solve([size,0,0])[0],1,1e-12);
+  }
   const p=massProperties(1,[3,.2,0,.2+1e-14,4,0,0,0,5]);
   assert.equal(p.inertia[1],p.inertia[3]);
   assert.throws(()=>massProperties(1,[3,.2,0,.21,4,0,0,0,5]),/symmetric/);
@@ -41,6 +45,30 @@ test('read-only callbacks, overflow and invalid intermediate time',()=>{
   const over=createKernel(p,{...zero,loads:()=>({force:[Number.MAX_VALUE,0,0],moment:[0,0,0]})});
   assert.throws(()=>over.step(s,0,10),RangeError);
   assert.throws(()=>createKernel(p,zero).step(s,Number.MAX_VALUE,Number.MAX_VALUE),RangeError);
+});
+test('public rotation and invariant checks reject invalid numeric inputs',()=>{
+  assert.throws(()=>rotate([0,0,0,0],[1,0,0]),/quaternion/);
+  assert.throws(()=>rotate([0,0,NaN,1],[1,0,0]),/finite/);
+  assert.throws(()=>rotate([0,0,0,1],[Infinity,0,0]),/finite/);
+  const k=createKernel(massProperties(1,diag(2,2,2)),zero);
+  assert.throws(()=>k.invariants({...state(),q:[0,0,0,0]}),/quaternion/);
+  assert.throws(()=>k.invariants({...state(),w:[1e154,1e154,1e154]}),/finite/);
+});
+test('finite acceleration for equal subnormal force and mass',()=>{
+  const p=massProperties(1e-310,diag(1,1,1));
+  const k=createKernel(p,{...zero,loads:()=>({force:[1e-310,0,0],moment:[0,0,0]})});
+  const next=k.step(state(),0,1);
+  assert.deepEqual(next.v,[1,0,0]);assert.deepEqual(next.r,[.5,0,0]);
+});
+test('clock rejects unrepresentable schedules without changing its state',()=>{
+  assert.throws(()=>createClock({hz:1e308}),/options/);
+  const c=createClock({maxRecoverySeconds:1e20});
+  assert.throws(()=>c.advance(1e20,()=>assert.fail('unexpected tick')),/precision/);
+  assert.equal(c.tick,0);assert.equal(c.droppedSeconds,0);
+  assert.equal(c.advance(1/120,()=>{}).tick,1);
+  const d=createClock();d.advance(Number.MAX_VALUE,()=>{});
+  assert.throws(()=>d.advance(Number.MAX_VALUE,()=>assert.fail('unexpected tick')),/overflow/);
+  assert.equal(d.tick,30);assert.equal(d.droppedSeconds,Number.MAX_VALUE);
 });
 test('analytic symmetric-top precession: trajectory error and order',()=>{
   const p=massProperties(1,diag(2,2,3)),k=createKernel(p,zero);

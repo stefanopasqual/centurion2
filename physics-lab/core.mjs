@@ -18,9 +18,14 @@ function quaternionRate(q,w){
   const a=q.slice(0,3),v=add(scale(w,q[3]),cross(a,w));
   return [...scale(v,.5),-.5*dot(a,w)];
 }
-export function rotate(q,v){
+function rotateUnit(q,v){
   const a=q.slice(0,3),t=scale(cross(a,v),2);
   return add(v,add(scale(t,q[3]),cross(a,t)));
+}
+export function rotate(q,v){
+  const quat=vec(q,4,'q'),vector=vec(v,3,'v');
+  if(Math.abs(Math.hypot(...quat)-1)>1e-8)throw new RangeError('non-unit quaternion');
+  return vec(rotateUnit(normalize(quat),vector),3,'rotated vector');
 }
 export function state(r=[0,0,0],v=[0,0,0],q=[0,0,0,1],w=[0,0,0]){
   const quat=vec(q,4,'q');
@@ -58,9 +63,10 @@ export function massProperties(mass,inertia,{physical=true}={}){
     const x2=y2/l22,x1=(y1-l21*x2)/l11,x0=(y0-l10*x1-l20*x2)/l00;
     return [x0,x1,x2];
   };
-  const cols=[[1,0,0],[0,1,0],[0,0,1]].map(solve);
+  // Solve the scaled system directly: inverse(I) alone may overflow at tiny scales.
+  const cols=[[magnitude,0,0],[0,magnitude,0],[0,0,magnitude]].map(solve);
   const norm=Math.max(...[0,1,2].map(i=>I.slice(3*i,3*i+3).reduce((s,x)=>s+Math.abs(x/magnitude),0)));
-  const invNorm=Math.max(...[0,1,2].map(i=>cols.reduce((s,col)=>s+Math.abs(col[i]*magnitude),0)));
+  const invNorm=Math.max(...[0,1,2].map(i=>cols.reduce((s,col)=>s+Math.abs(col[i]),0)));
   const condition=norm*invNorm;
   if(!Number.isFinite(condition)||condition>1e10)throw new RangeError('ill-conditioned inertia');
   return Object.freeze({mass,inertia:Object.freeze(I),multiply,solve,condition,physical});
@@ -85,7 +91,7 @@ export function createKernel(props,{gravity=[0,0,-9.80665],loads=noLoads}={}){
     for(const a of [s.r,s.v,s.q,s.w])Object.freeze(a);
     const load=loads(Object.freeze(s),finite(t,'stage time'));
     const force=vec(load.force,3,'force'),moment=vec(load.moment,3,'moment');
-    const accel=add(scale(rotate(s.q,force),1/props.mass),g);
+    const accel=add(rotateUnit(s.q,force).map(x=>x/props.mass),g);
     const angular=props.solve(add(moment,scale(cross(s.w,props.multiply(s.w)),-1)));
     return {r:s.v,v:accel,q:quaternionRate(s.q,s.w),w:angular};
   };
@@ -105,8 +111,8 @@ export function createKernel(props,{gravity=[0,0,-9.80665],loads=noLoads}={}){
       return state(next.r,next.v,next.q,next.w);
     },
     invariants(s){
-      const H=props.multiply(s.w);
-      return {angularMomentumWorld:rotate(s.q,H),rotationalEnergy:.5*dot(s.w,H),quaternionNorm:Math.hypot(...s.q)};
+      const omega=vec(s.w,3,'omega'),H=props.multiply(omega);
+      return {angularMomentumWorld:rotate(s.q,H),rotationalEnergy:finite(.5*dot(omega,H),'rotational energy'),quaternionNorm:Math.hypot(...s.q)};
     }
   });
 }
