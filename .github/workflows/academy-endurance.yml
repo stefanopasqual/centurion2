@@ -17,6 +17,7 @@ on:
       - '.github/home/academy-endurance.cjs'
       - '.github/home/academy-visual-matrix.cjs'
       - '.github/home/science_reference.py'
+      - '.github/home/test_science_reference.py'
       - '.github/home/italia_hd.js'
       - '.github/home/italia_fleet.js'
       - '.github/maps/**'
@@ -82,6 +83,7 @@ jobs:
           persist-credentials: false
       - name: Check scientific reference and civil log integrity
         run: |
+          python3 .github/home/test_science_reference.py
           python3 .github/home/science_reference.py --output science-reference-report.json --telemetry qa-civil-data/flight_dataset/SMO-SMX-full-flight-garmin-perspective-raw-3-11-2026.csv
       - name: Upload reference report
         if: always()

@@ -83,9 +83,18 @@ def civil_log(file):
     require(complete == {'OAT': 4064, 'IAS': 4064, 'Pitch': 4031, 'Roll': 4031,
                          'E1 RPM': 4064, 'E1 %Pwr': 4064}, 'civil completeness changed')
     return {'status': 'PASS_WITH_DATA_WARNING', 'scope': 'read-only civil telemetry integrity, not model validation',
-            'source': CIVIL_SOURCE, 'attribution': 'Captain Flight Dataset, Kuangwei Hwang, MIT',
+            'source': CIVIL_SOURCE, 'source_git_blob_sha1': CIVIL_BLOB, 'attribution': 'Captain Flight Dataset, Kuangwei Hwang, MIT',
             'complete_rows': good, 'malformed_rows_excluded': bad, 'finite_samples': complete,
             'aircraft_dynamics_validated': False}
+
+
+def build_report(telemetry=None):
+    return {'schema_version': 1,
+            'scope': 'isolated non-flight educational reference; no integration with aircraft engine',
+            'rigid_body': {'scope': 'separate pinned 6DOF and quaternion CI', 'run_in_this_script': False},
+            'atmosphere': atmosphere_reference(), 'inertia': inertia_bench(), **component_bench(),
+            'civil_data': civil_log(telemetry) if telemetry else {'status': 'NOT_RUN', 'source': CIVIL_SOURCE},
+            'production_aircraft_validated': False}
 
 
 def main():
@@ -93,11 +102,7 @@ def main():
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--telemetry', type=Path)
     args = parser.parse_args()
-    report = {'scope': 'isolated non-flight educational reference; no integration with aircraft engine',
-              'rigid_body': {'scope': 'separate pinned 6DOF and quaternion CI', 'run_in_this_script': False},
-              'atmosphere': atmosphere_reference(), 'inertia': inertia_bench(), **component_bench(),
-              'civil_data': civil_log(args.telemetry) if args.telemetry else {'status': 'NOT_RUN', 'source': CIVIL_SOURCE},
-              'production_aircraft_validated': False}
+    report = build_report(args.telemetry)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(report, indent=2) + '\n', encoding='utf-8')
     print('PASS isolated reference benches; civil data:', report['civil_data']['status'])

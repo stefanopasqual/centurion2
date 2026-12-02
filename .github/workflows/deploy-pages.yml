@@ -53,6 +53,14 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+      - name: Checkout pinned civil reference for aggregate report
+        uses: actions/checkout@v4
+        with:
+          repository: captainkw/captain-dataset
+          ref: fbc8303d6ce15a0006b87be1928a59f6b1e376a7
+          path: qa-civil-data
+          sparse-checkout: flight_dataset
+          persist-credentials: false
       - name: Check flight, hangar and mission regressions
         run: |
           node .github/aero/test_all_fleet.cjs
@@ -278,7 +286,7 @@ jobs:
           node --check extracted/site/js/map.js
           node --check extracted/site/js/missioni.js
           node --check extracted/site/js/mondo3d.js
-          python3 .github/home/patch_home.py extracted/site
+          python3 .github/home/patch_home.py extracted/site qa-civil-data/flight_dataset/SMO-SMX-full-flight-garmin-perspective-raw-3-11-2026.csv
           python3 .github/commander/patch_commander.py extracted/site
           node --check extracted/site/js/commander_core.js
           node --check extracted/site/js/commander_commander.js

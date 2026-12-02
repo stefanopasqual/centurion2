@@ -3,14 +3,33 @@
 from pathlib import Path
 import sys
 import subprocess
+import json
+from html import escape
 root=Path(sys.argv[1] if len(sys.argv)>1 else "extracted/site")
 source=Path(__file__).parent
 subprocess.run(["node", str(source/"ai_academy.js")], check=True)
 academy=root/"ai-academy"
 academy.mkdir(exist_ok=True)
-(academy/"index.html").write_bytes((source/"ai_academy.html").read_bytes())
+subprocess.run(["python3", str(source/"test_science_reference.py")], check=True)
+report_path=academy/"science-reference.json"
+cmd=["python3", str(source/"science_reference.py"), "--output", str(report_path)]
+if len(sys.argv)>2:
+    cmd.extend(["--telemetry", sys.argv[2]])
+subprocess.run(cmd, check=True)
+report=json.loads(report_path.read_text(encoding="utf-8"))
+assert report["production_aircraft_validated"] is False
+civil=report["civil_data"]
+if len(sys.argv)>2:
+    assert civil["status"]=="PASS_WITH_DATA_WARNING", "Pinned civil data not verified"
+    summary=f"Fonte civile verificata: {civil['complete_rows']} righe strutturalmente complete; {civil['malformed_rows_excluded']} riga esclusa. Validazione dinamica non eseguita."
+else:
+    summary="Fonte civile: controllo non eseguito in questa build."
+academy_html=(source/"ai_academy.html").read_text(encoding="utf-8")
+marker='<p id="science-data-status" class="metrics">Report della build non ancora generato.</p>'
+assert academy_html.count(marker)==1, "Science status anchor"
+academy_html=academy_html.replace(marker, '<p id="science-data-status" class="metrics">'+escape(summary)+'</p>',1)
+(academy/"index.html").write_text(academy_html, encoding="utf-8")
 (academy/"academy.js").write_bytes((source/"ai_academy.js").read_bytes())
-subprocess.run(["python3", str(source/"science_reference.py"), "--output", str(academy/"science-reference.json")], check=True)
 (root/"js"/"home_hub.js").write_bytes((source/"home_hub.js").read_bytes())
 (root/"css"/"home_hub.css").write_bytes((source/"home_hub.css").read_bytes())
 (root/"js"/"test_center.js").write_bytes((source/"test_center.js").read_bytes())
