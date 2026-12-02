@@ -8,20 +8,20 @@ function section(start,end){
  assert(a>=0&&b>a,'Hangar handler not found: '+start);
  return html.slice(a,b);
 }
-const selection=section('async function openModel(m)','\nfor(const m of MODELS)');
+const selection=section('async function loadDisplayExtras(glb,m)','\nfor(const m of MODELS)');
 const importing=section("$('#import').onclick=","\n$('#reset').onclick=");
 const model=id=>({id,name:id.toUpperCase(),url:''});
 const deferred=()=>{let resolve;const promise=new Promise(ok=>{resolve=ok;});return {promise,resolve};};
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
 function harness(){
- const elements=new Map(),saved=[],archived=[],placed=[],notes=[],requests=[];
+ const elements=new Map(),saved=[],archived=[],placed=[],placedExtras=[],notes=[],requests=[];
  const context={token:0,selected:model('f16'),CREDITI:{},window:{},console:{warn(){}},
   document:{querySelectorAll:()=>[]},
   $:key=>{if(!elements.has(key))elements.set(key,{textContent:'',style:{},files:[],value:'',disabled:false});return elements.get(key);},
   readStored:async()=>null,
   loader:{parseAsync:async()=>({scene:'imported'}),loadAsync:async url=>{requests.push(url);return {scene:url};}},
   note:message=>notes.push(message),clear(){},
-  place:g=>placed.push({scene:g.scene,selected:context.selected.id}),
+  place:g=>{placed.push({scene:g.scene,selected:context.selected.id});placedExtras.push(Array.from(g.equip||[],a=>a?.scene??null));},
   archiveImportedAirbus:async(file,id)=>{archived.push({file,id});return null;},
   saveStored:async(id,file)=>{saved.push({file,id});},
   refreshLocalAirbusMenu:async()=>{},
@@ -30,7 +30,7 @@ function harness(){
  vm.runInContext(selection+'\nthis.openModel=openModel;\n'+importing,context);
  const file={name:'my-f16.glb',arrayBuffer:async()=>new ArrayBuffer(1)};
  context.$('#upload').files=[file];
- return {context,saved,archived,placed,notes,requests,file,importFile:()=>context.$('#upload').onchange()};
+ return {context,saved,archived,placed,placedExtras,notes,requests,file,importFile:()=>context.$('#upload').onchange()};
 }
 const tests=[
  ['display modes restore original materials and hide unsupported overlays',()=>{
@@ -105,6 +105,43 @@ const tests=[
   await h.context.openModel(model('f22'));
   parsing.resolve({scene:'obsolete-local-model'});await opening;
   assert.deepEqual(h.requests,['../models/f22.glb']);
+  assert.deepEqual(h.placed,[{scene:'../models/f22.glb',selected:'f22'}]);
+ }],
+ ['display accessories load consistently from server, local storage and import',async()=>{
+  for(const source of ['server','stored','import']){
+   const h=harness(),m={...model('display'),attach:[{id:'a',glb:'a.glb'},{id:'b',glb:'b.glb'}]};
+   if(source==='stored')h.context.readStored=async()=>h.file;
+   if(source==='import'){h.context.selected=m;await h.importFile();}
+   else await h.context.openModel(m);
+   assert.equal(h.placed.length,1,source);
+   assert.deepEqual(h.placedExtras,[['a.glb','b.glb']],source);
+   assert.equal(h.requests.filter(x=>x==='a.glb').length,1,source);
+  }
+ }],
+ ['a failed accessory does not prevent rendering the base model',async()=>{
+  const h=harness(),load=h.context.loader.loadAsync;
+  h.context.loader.loadAsync=async url=>{if(url==='missing.glb')throw Error('missing');return load(url);};
+  await h.context.openModel({...model('display'),attach:[{id:'a',glb:'a.glb'},{id:'b',glb:'missing.glb'}]});
+  assert.equal(h.placed.length,1);
+  assert.deepEqual(h.placedExtras,[['a.glb',null]]);
+ }],
+ ['an obsolete accessory load cannot replace a newer selection',async()=>{
+  const h=harness(),pending=deferred(),load=h.context.loader.loadAsync;
+  h.context.loader.loadAsync=url=>url==='slow.glb'?pending.promise:load(url);
+  const old=h.context.openModel({...model('display'),attach:[{id:'a',glb:'slow.glb'}]});
+  await tick();
+  await h.context.openModel(model('f22'));
+  pending.resolve({scene:'slow.glb'});await old;
+  assert.deepEqual(h.placed,[{scene:'../models/f22.glb',selected:'f22'}]);
+ }],
+ ['an import with pending accessories stays tied to its initial selection',async()=>{
+  const h=harness(),pending=deferred(),load=h.context.loader.loadAsync;
+  h.context.selected={...model('display'),attach:[{id:'a',glb:'slow.glb'}]};
+  h.context.loader.loadAsync=url=>url==='slow.glb'?pending.promise:load(url);
+  const old=h.importFile();await tick();
+  await h.context.openModel(model('f22'));
+  pending.resolve({scene:'slow.glb'});await old;
+  assert.equal(h.saved[0]?.id,'display');
   assert.deepEqual(h.placed,[{scene:'../models/f22.glb',selected:'f22'}]);
  }],
 ];
