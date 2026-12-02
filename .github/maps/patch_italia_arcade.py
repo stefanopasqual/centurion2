@@ -85,7 +85,7 @@ helper = r'''
       beam.position.set(g.x, g.y, g.z);
       group.add(ring); group.add(beam); rings.push(ring); beams.push(beam);
     });
-    S.arc = { gates, rings, beams, group, i: 0, left: 75, score: 0, N: gates.length, prev: P.pos.clone(), dist: 0 };
+    S.arc = { gates, rings, beams, group, i: 0, left: 75, score: 0, N: gates.length, prev: P.pos.clone(), origin: P.pos.clone(), dist: 0 };
     arcadeRefresh();
   }
   function arcadeTick(dt) {
@@ -103,6 +103,31 @@ helper = r'''
     } else if (A.left <= 0) {
       A.left = 0; fineMissione("TEMPO SCADUTO", "Fermo alla porta " + (A.i + 1) + " di " + A.N);
     }
+  }
+
+  // Position-only schematic of the local recreational game area; no navigation targets.
+  function arcadeMapPoint(p, origin) {
+    const x = (p.x-origin.x)/30000, z = (p.z-origin.z)/30000;
+    if (!Number.isFinite(x)||!Number.isFinite(z)) return null;
+    return {x:Math.max(-1,Math.min(1,x)),z:Math.max(-1,Math.min(1,z)),outside:Math.abs(x)>1||Math.abs(z)>1};
+  }
+  function arcadeMiniMap(A, P, g, W, H, sc) {
+    const p = arcadeMapPoint(P.pos, A.origin);
+    if (!p) return;
+    const w = Math.min(120*sc, W*.23, H*.24), x = W-w-12*sc, y = 116*sc;
+    if (w < 48 || y+w+12 > H) return;
+    const pad = Math.max(9,w*.12), d = w-2*pad, cx = x+w/2, cy = y+w/2;
+    g.save(); g.shadowBlur=0; g.fillStyle="rgba(5,18,30,.82)"; g.fillRect(x,y,w,w);
+    g.strokeStyle="#779bb5"; g.lineWidth=1; g.strokeRect(x,y,w,w);
+    g.strokeStyle="#527088"; g.strokeRect(x+pad,y+pad,d,d);
+    g.beginPath(); g.moveTo(cx,y+pad); g.lineTo(cx,y+w-pad); g.moveTo(x+pad,cy); g.lineTo(x+w-pad,cy); g.stroke();
+    g.fillStyle="#a6c6d8"; g.beginPath(); g.arc(cx,cy,2.5,0,Math.PI*2); g.fill();
+    g.fillStyle=p.outside?"#ffbf57":"#76f7ae";
+    g.beginPath(); g.arc(cx+p.x*d/2,cy+p.z*d/2,Math.max(3,3.8*sc),0,Math.PI*2); g.fill();
+    g.textAlign="center"; g.font="700 "+Math.max(8,9*sc)+"px Consolas, monospace";
+    g.fillStyle="#e0f0ff"; g.fillText("N",cx,y+pad-2);
+    g.fillText(p.outside?"FUORI AREA":"POSIZIONE",cx,y+w-2);
+    g.restore();
   }
   function arcadeHud() {
     const A = S && S.arc; if (!A || !hud || S.cineHud === false || !S.pl.vivo) return;
@@ -128,6 +153,7 @@ helper = r'''
       g.save(); g.translate(ex, ey); g.rotate(ang); g.beginPath(); g.moveTo(r, 0); g.lineTo(-r * 0.7, r * 0.8); g.lineTo(-r * 0.7, -r * 0.8); g.closePath(); g.fill(); g.restore();
       g.textAlign = "center"; g.font = "700 " + (13 * sc) + "px Consolas, monospace"; g.fillText((A.dist / 1000).toFixed(1) + " km", ex, ey + (ey < cyy ? 34 : -26) * sc);
     }
+    arcadeMiniMap(A, S.pl, g, W, H, sc);
     g.restore();
   }
   function arcadeEnd(titolo, motivo) {

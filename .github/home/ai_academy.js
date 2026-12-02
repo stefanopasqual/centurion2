@@ -28,6 +28,16 @@ function academy(seed = 42) {
   }
   return {size,start,goal,train,evaluate,stats:()=>({episodes,wins,recent:recent.length?Math.round(100*recent.reduce((a,b)=>a+b,0)/recent.length):0})};
 }
+
+function cohort(){
+  const agents=Array.from({length:12},(_,i)=>({id:i+1,game:academy(42+i)}));
+  const curve=[{episodes:0,optimal:0}];
+  for(const n of [1,99,400,100]){
+    agents.forEach(a=>a.game.train(n));
+    curve.push({episodes:agents[0].game.stats().episodes,optimal:agents.filter(a=>{const r=a.game.evaluate();return r.success&&r.path.length===11;}).length});
+  }
+  return {kind:'abstract-grid',curve,agents:agents.map(({id,game})=>({id,...game.stats(),moves:game.evaluate().path.length-1,success:game.evaluate().success}))};
+}
 if(typeof module!=='undefined' && require.main===module){
   const assert=require('node:assert/strict');
   const game=academy();
@@ -38,7 +48,12 @@ if(typeof module!=='undefined' && require.main===module){
   assert.equal(result.success,true);
   assert.equal(result.path.length,11);
   assert.ok(result.path.every(s=>Number.isInteger(s)&&s>=0&&s<36));
-  console.log('PASS AI Academy: deterministic training and shortest grid path');
+  const report=cohort();
+  assert.equal(report.agents.length,12);
+  assert.ok(report.agents.every(a=>a.episodes===600&&a.success&&a.moves===10));
+  assert.equal(report.agents.reduce((n,a)=>n+a.wins,0),7178);
+  assert.deepEqual(report,cohort());
+  console.log('PASS AI Academy: deterministic training, shortest grid path, 12-agent cohort');
 }
 if(typeof document!=='undefined'){
   let game=academy(), timer=null;
@@ -63,5 +78,12 @@ if(typeof document!=='undefined'){
   for(const n of [1,100,500])el('train'+n).onclick=()=>{stop();game.train(n);refresh();};
   el('reset').onclick=()=>{stop();game=academy();refresh();};
   el('replay').onclick=()=>{stop();const {path}=game.evaluate();let i=0;draw(path[0],[path[0]]);timer=setInterval(()=>{i++;if(i>=path.length){stop();return;}draw(path[i],path.slice(0,i+1));},150);};
-  refresh();
+  function renderCohort(){
+    const report=cohort(), total=report.agents.reduce((n,a)=>n+a.episodes,0), wins=report.agents.reduce((n,a)=>n+a.wins,0);
+    el('cohort-summary').textContent=report.agents.length+' agenti | '+total.toLocaleString('it-IT')+' episodi | '+wins.toLocaleString('it-IT')+' successi ('+(100*wins/total).toLocaleString('it-IT',{maximumFractionDigits:2})+'%) | '+report.curve.at(-1).optimal+'/12 percorsi ottimali';
+    el('cohort-curve').textContent=report.curve.map(c=>c.episodes+': '+c.optimal+'/12').join(' · ');
+    el('cohort-list').replaceChildren(...report.agents.map(a=>{const li=document.createElement('li');li.textContent='Agente '+a.id+': '+a.wins+'/'+a.episodes+' successi; '+a.moves+' mosse; ultimi 100: '+a.recent+'%';return li;}));
+  }
+  el('cohort-run').onclick=renderCohort;
+  refresh();renderCohort();
 }

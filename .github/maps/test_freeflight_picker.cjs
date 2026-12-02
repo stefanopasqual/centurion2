@@ -36,3 +36,31 @@ assert.equal(arcadeOpened,1);assert.equal(modal.style.display,'none');
 state.VOLO.stato={};answer=false;api.openFree();cards.children[0].children[2].children[0].onclick();assert.equal(italyOpened,1);
 api.open();assert.equal(cards.children.length,2);
 console.log('PASS Italy HD shares Free Flight map cards without scenario translation');
+
+// Cycle all catalog entries through the actual menu using a mocked renderer.
+// No simulated flight, external terrain fetch, or aircraft control is performed.
+const startCatalog=mapSrc.indexOf('const REGIONS='),endCatalog=mapSrc.indexOf('const BASE=');
+assert(startCatalog>=0&&endCatalog>startCatalog);
+const actual=vm.runInNewContext(mapSrc.slice(startCatalog,endCatalog)+'REGIONS;');
+assert(actual.length>0);
+assert.equal(new Set(actual.map(r=>r.id)).size,actual.length);
+state.REGIONS.splice(0,state.REGIONS.length,...actual);
+state.VOLO.stato=null;
+for(let i=0;i<actual.length;i++){
+  api.openFree();assert.equal(cards.children.length,actual.length+1);
+  clickFree(i+1);assert.equal(state.APP.sc.id,actual[i].name);
+  assert.equal(modal.style.display,'none');
+}
+console.log('PASS all '+actual.length+' catalog map cards plus Italy HD/Arcade entry paths (mocked UI)');
+
+const mapStart=uiSrc.indexOf('  function arcadeMapPoint('),mapEnd=uiSrc.indexOf('  function arcadeMiniMap(',mapStart);
+assert(mapStart>=0&&mapEnd>mapStart);
+const point=vm.runInNewContext(uiSrc.slice(mapStart,mapEnd)+'arcadeMapPoint;');
+const origin={x:1000,z:-3000};
+const same=(a,b)=>assert.equal(JSON.stringify(a),JSON.stringify(b));
+same(point(origin,origin),{x:0,z:0,outside:false});
+same(point({x:31000,z:-33000},origin),{x:1,z:-1,outside:false});
+same(point({x:61000,z:-63000},origin),{x:1,z:-1,outside:true});
+assert.equal(point({x:NaN,z:0},origin),null);
+assert(uiSrc.includes('arcadeMiniMap(A, S.pl, g, W, H, sc);'));
+console.log('PASS Italia Arcade position minimap: origin, edges, outside, invalid position');
