@@ -26,7 +26,8 @@ patch(
 patch(
 '''  function fisica(dt) {
     const P = S.pl, A = P.A, In = S.in; if (!P.vivo) return;''',
-'''  function fisica6(dt){
+'''  let academyObservationTime=-Infinity;
+  function fisica6(dt){
     const P=S.pl,A=P.A,In=S.in;
     if(!P.vivo || S.fine)return;
     const quad=A.drone==="quad";
@@ -74,6 +75,18 @@ patch(
     P.pos.fromArray(sim.r);
     P.vel.fromArray(sim.v);
     P.Q.set(...sim.q).normalize();
+    // Optional read-only orientation snapshot, with no simulator feedback.
+    const observationNow=performance.now();
+    if(observationNow-academyObservationTime>=1000){
+      academyObservationTime=observationNow;
+      try{
+        if(sessionStorage.getItem("centurion_academy_observer")==="1"){
+          sessionStorage.setItem("centurion_academy_orientation",JSON.stringify({
+            q:[P.Q.x,P.Q.y,P.Q.z,P.Q.w],at:Date.now()
+          }));
+        }
+      }catch(e){ /* Storage may be unavailable; flight must continue. */ }
+    }
     P.acc.fromArray(outputs.acceleration);
     P.M=outputs.mach;
     P.V=P.vel.length();

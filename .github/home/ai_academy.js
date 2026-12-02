@@ -28,6 +28,14 @@ function academy(seed = 42) {
   }
   return {size,start,goal,train,evaluate,stats:()=>({episodes,wins,recent:recent.length?Math.round(100*recent.reduce((a,b)=>a+b,0)/recent.length):0})};
 }
+function readOrientation(raw){
+  try{
+    const x=JSON.parse(raw);
+    if(!x || !Array.isArray(x.q) || x.q.length!==4 || !x.q.every(Number.isFinite) || !Number.isFinite(x.at))return null;
+    const norm=Math.hypot(...x.q);
+    return Math.abs(norm-1)<0.001 ? {q:x.q,norm,at:x.at} : null;
+  }catch(e){return null;}
+}
 if(typeof module!=='undefined' && require.main===module){
   const assert=require('node:assert/strict');
   const game=academy();
@@ -38,7 +46,9 @@ if(typeof module!=='undefined' && require.main===module){
   assert.equal(result.success,true);
   assert.equal(result.path.length,11);
   assert.ok(result.path.every(s=>Number.isInteger(s)&&s>=0&&s<36));
-  console.log('PASS AI Academy: deterministic training and shortest grid path');
+  assert.deepEqual(readOrientation('{"q":[0,0,0,1],"at":123}'),{q:[0,0,0,1],norm:1,at:123});
+  for(const raw of [null,'bad','{"q":[0,0,0,0],"at":1}','{"q":[0,0,1],"at":1}','{"q":[0,0,0,1],"at":"1"}'])assert.equal(readOrientation(raw),null);
+  console.log('PASS AI Academy: deterministic training, shortest grid path, read-only orientation validation');
 }
 if(typeof document!=='undefined'){
   let game=academy(), timer=null;
@@ -63,5 +73,28 @@ if(typeof document!=='undefined'){
   for(const n of [1,100,500])el('train'+n).onclick=()=>{stop();game.train(n);refresh();};
   el('reset').onclick=()=>{stop();game=academy();refresh();};
   el('replay').onclick=()=>{stop();const {path}=game.evaluate();let i=0;draw(path[0],[path[0]]);timer=setInterval(()=>{i++;if(i>=path.length){stop();return;}draw(path[i],path.slice(0,i+1));},150);};
+  function updateObserver(){
+    const display=el('orientation');
+    try{
+      const active=sessionStorage.getItem('centurion_academy_observer')==='1';
+      const x=readOrientation(sessionStorage.getItem('centurion_academy_orientation'));
+      const status=active?'Acquisizione abilitata. ':'Acquisizione disabilitata. ';
+      display.textContent=status+(x?'Ultimo campione alle '+new Date(x.at).toLocaleTimeString('it-IT')+' — q (x,y,z,w): '+x.q.map(v=>v.toFixed(3)).join(', ')+' | Norma: '+x.norm.toFixed(4):'Nessun campione. Avvia un volo manuale e torna qui nella stessa scheda.');
+      el('observe-stop').disabled=!active&&!x;
+    }catch(e){display.textContent='Memoria della scheda non disponibile.';}
+  }
+  el('observe-start').onclick=()=>{
+    try{
+      sessionStorage.removeItem('centurion_academy_orientation');
+      sessionStorage.setItem('centurion_academy_observer','1');
+      location.assign('../index.html');
+    }catch(e){el('orientation').textContent='Impossibile attivare la memoria della scheda.';}
+  };
+  el('observe-stop').onclick=()=>{
+    try{sessionStorage.removeItem('centurion_academy_observer');sessionStorage.removeItem('centurion_academy_orientation');}catch(e){}
+    updateObserver();
+  };
+  window.addEventListener('pageshow',updateObserver);
+  updateObserver();
   refresh();
 }
