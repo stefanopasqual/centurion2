@@ -16,6 +16,7 @@ on:
       - '.github/home/ai_academy.html'
       - '.github/home/academy-endurance.cjs'
       - '.github/home/academy-visual-matrix.cjs'
+      - '.github/home/science_reference.py'
       - '.github/home/italia_hd.js'
       - '.github/home/italia_fleet.js'
       - '.github/maps/**'
@@ -65,4 +66,27 @@ jobs:
           path: |
             academy-endurance-report.json
             academy-visual-matrix-report.json
+          if-no-files-found: warn
+  science-reference:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Checkout pinned civil flight log
+        uses: actions/checkout@v4
+        with:
+          repository: captainkw/captain-dataset
+          ref: fbc8303d6ce15a0006b87be1928a59f6b1e376a7
+          path: qa-civil-data
+          sparse-checkout: flight_dataset
+          persist-credentials: false
+      - name: Check scientific reference and civil log integrity
+        run: |
+          python3 .github/home/science_reference.py --output science-reference-report.json --telemetry qa-civil-data/flight_dataset/SMO-SMX-full-flight-garmin-perspective-raw-3-11-2026.csv
+      - name: Upload reference report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: science-reference-report
+          path: science-reference-report.json
           if-no-files-found: warn
