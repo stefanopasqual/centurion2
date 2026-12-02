@@ -18,6 +18,7 @@ jobs:
         with:
           node-version: '22'
       - run: node --test physics-lab/test.mjs physics-lab/advanced.test.mjs physics-lab/nesc02.test.mjs
+      - run: node physics-lab/audit.mjs
   browser:
     runs-on: ubuntu-24.04
     timeout-minutes: 15

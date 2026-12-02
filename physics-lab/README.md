@@ -15,6 +15,14 @@ Contract:
 
 Run: `node --test physics-lab/test.mjs physics-lab/advanced.test.mjs physics-lab/nesc02.test.mjs`
 
+Run `node physics-lab/audit.mjs` for twelve reproducible analytic, conservation,
+convergence and stress measurements. Each JSON row records the Git revision,
+whether the lab has uncommitted changes, absolute and relative error, tolerances,
+execution duration, units and status. Relative errors use the reference magnitude,
+except inverse-transform trials use max(1, magnitude); zero-error checks count
+mismatches. The SI check verifies one force,
+mass, position and velocity example, not a general dimensional-analysis proof.
+
 The tests are analytic or numerical checks on generic inert bodies only. The
 torque-free case is inspired by rigid-body verification methodology; it is NOT a
 comparison against the published NASA dataset. No claim of NASA compliance,
@@ -33,8 +41,10 @@ The scaled symmetry and principal-minor tolerance is 1e-12; the infinity-norm
 condition number limit is 1e10. These are laboratory policy limits, not NASA standards.
 State passed to force providers is read-only; external nondeterminism remains a provider
 responsibility. The clock is deterministic with respect to accepted ticks, not wall time
-when overloaded. The expanded tests include seeded rotation identities, a closed-form
-symmetric top, a separately coded matrix RK4 reference, intermediate-axis motion,
+when overloaded. It rejects intervals above 2^26 queued ticks to retain roughly 26
+fractional bits and rejects counter overflow before executing any steps. The expanded
+tests include seeded rotation identities, a closed-form symmetric top, a separately
+coded matrix RK4 reference, intermediate-axis motion,
 continuous invariant envelopes over 120 minutes, and jitter/overrun accounting.
 The RK4 reference uses generic inert objects and is not a production integrator.
 The official NESC atmospheric case 02 includes WGS-84 rotation and J2 gravity;
