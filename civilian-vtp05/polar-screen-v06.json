@@ -1,0 +1,29 @@
+{
+  "version": "v06",
+  "source_git_blob_sha1": "9fb43e584fc4412a54ae533bd8b42e7d381ee24c",
+  "scope": "civil ASK 21 static within-group interpolation; no dynamics, controls or propulsion",
+  "split": "retrospective, same source, not blind or independent; previous v05 holdout was different",
+  "groups": [
+    {
+      "mass_kg": 470,
+      "calibration_rows": 10,
+      "holdout_rows": 8,
+      "holdout_pass": 8,
+      "holdout_fail": 0,
+      "rms_m_s": 0.015582664869798243,
+      "max_abs_error_m_s": 0.026666666666666616
+    },
+    {
+      "mass_kg": 570,
+      "calibration_rows": 10,
+      "holdout_rows": 8,
+      "holdout_pass": 7,
+      "holdout_fail": 1,
+      "rms_m_s": 0.020624136843987905,
+      "max_abs_error_m_s": 0.05157894736842106
+    }
+  ],
+  "independent_validation": false,
+  "production_aircraft_validated": false,
+  "verdict": "HOLD_INDEPENDENT_VALIDATION"
+}
