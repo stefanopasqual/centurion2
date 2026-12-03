@@ -4,6 +4,8 @@ from pathlib import Path
 import sys
 import subprocess
 import json
+import os
+import re
 from html import escape
 root=Path(sys.argv[1] if len(sys.argv)>1 else "extracted/site")
 source=Path(__file__).parent
@@ -18,6 +20,10 @@ if len(sys.argv)>2:
 subprocess.run(cmd, check=True)
 report=json.loads(report_path.read_text(encoding="utf-8"))
 assert report["production_aircraft_validated"] is False
+revision=os.environ.get("GITHUB_SHA","")
+assert not revision or re.fullmatch(r"[a-f0-9]{40}",revision), "Invalid release revision"
+report["build_revision"]=revision or None
+report_path.write_text(json.dumps(report,indent=2)+"\n",encoding="utf-8")
 civil=report["civil_data"]
 if len(sys.argv)>2:
     assert civil["status"]=="PASS_WITH_DATA_WARNING", "Pinned civil data not verified"
@@ -32,7 +38,11 @@ academy_html=academy_html.replace(marker, '<p id="science-data-status" class="me
 (academy/"academy.js").write_bytes((source/"ai_academy.js").read_bytes())
 (root/"js"/"home_hub.js").write_bytes((source/"home_hub.js").read_bytes())
 (root/"css"/"home_hub.css").write_bytes((source/"home_hub.css").read_bytes())
-(root/"js"/"test_center.js").write_bytes((source/"test_center.js").read_bytes())
+test_center=(source/"test_center.js").read_text(encoding="utf-8")
+release_marker="const release = null;"
+assert test_center.count(release_marker)==1, "Release report marker"
+release=json.dumps({"revision":revision[:12] or "locale","summary":summary},ensure_ascii=True)
+(root/"js"/"test_center.js").write_text(test_center.replace(release_marker,"const release = "+release+";",1),encoding="utf-8")
 (root/"js"/"italia_fleet.js").write_bytes((source/"italia_fleet.js").read_bytes())
 (root/"js"/"italia_hd.js").write_bytes((source/"italia_hd.js").read_bytes())
 (root/"css"/"test_center.css").write_bytes((source/"test_center.css").read_bytes())

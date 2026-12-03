@@ -52,3 +52,10 @@ test('ungated Hangar opens the dedicated 3D launcher even when it loads later',(
  f.roots.get('tc-hangar-home').click();
  assert.equal(launcherClicks,1);assert.equal(originalClicks,0);
 });
+
+test('current release links and scope are explicit; report strings are escaped',()=>{
+ const m=api.markup({revision:'test<build>',summary:'Fonte civile verificata; <non validato>'});
+ for(const a of ['ai-academy/index.html','ai-academy/science-reference.json','ai-academy/matrix.json','academy-endurance.yml','Archivio storico','test&lt;build&gt;','&lt;non validato&gt;','non dimostrano validazione dinamica'])assert.ok(m.includes(a),a);
+ assert.ok(!m.includes('test<build>'));
+ assert.match(api.markup(),/Report non generato/);
+});

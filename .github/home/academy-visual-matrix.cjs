@@ -38,7 +38,7 @@ const aircraft=[...ids].sort().map(id=>{
   const file=e?.file||(m?.status==='ready'&&m.glb==='models/'+id+'.glb'?m.glb:null);
   return {id,name:e?.name||id,asset:!site?'not-inspected':file?headerCheck(path.join(site,file)):e?.factory?'procedural-not-rendered':'not-verified'};
 });
-const report={schema:1,scope:'catalogue pairing, menu navigation, optional GLB header validation; no flight or actual 3D rendering',maps,aircraft,pairs:maps.flatMap(m=>aircraft.map(a=>({map:m.id,aircraft:a.id,asset:a.asset,visualRender:'not-executed',flight:'not-executed'}))),devices:[],status:'FAIL'};
+const report={schema:1,buildRevision:process.env.GITHUB_SHA||null,scope:'catalogue pairing, menu navigation, optional GLB header validation; no flight or actual 3D rendering',maps,aircraft,pairs:maps.flatMap(m=>aircraft.map(a=>({map:m.id,aircraft:a.id,asset:a.asset,visualRender:'not-executed',flight:'not-executed'}))),devices:[],status:'FAIL'};
 assert.equal(report.pairs.length,maps.length*aircraft.length);
 async function run(){
   if(args.includes('--browser')){

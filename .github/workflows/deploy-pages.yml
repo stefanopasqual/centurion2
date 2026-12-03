@@ -521,6 +521,25 @@ jobs:
           node .github/maps/test_freeflight_picker.cjs extracted/site
           node .github/home/academy-visual-matrix.cjs --site extracted/site
           python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          site=Path('extracted/site')
+          academy=site/'ai-academy'
+          science=json.loads((academy/'science-reference.json').read_text(encoding='utf-8'))
+          matrix=json.loads((academy/'matrix.json').read_text(encoding='utf-8'))
+          revision=os.environ['GITHUB_SHA']
+          assert science['build_revision']==matrix['buildRevision']==revision, 'QA report revision mismatch'
+          assert science['production_aircraft_validated'] is False
+          assert science['civil_data']['status']=='PASS_WITH_DATA_WARNING'
+          assert len(matrix['pairs'])==len(matrix['maps'])*len(matrix['aircraft'])
+          assert all(p['flight']=='not-executed' and p['visualRender']=='not-executed' for p in matrix['pairs'])
+          center=(site/'js/test_center.js').read_text(encoding='utf-8')
+          for href in ('ai-academy/index.html','ai-academy/science-reference.json','ai-academy/matrix.json'):
+              assert href in center and (site/href).is_file(), 'Missing Test Center report: '+href
+          assert 'const release = null;' not in center and revision[:12] in center
+          print('PASS Test Center release links and scoped QA reports')
+          PY
+          python3 - <<'PY'
           import json, struct
           from pathlib import Path
           root = Path('extracted/site')

@@ -9,6 +9,8 @@
 })(typeof window==='undefined'?null:window,function(){
   'use strict';
   const isAllowed=access=>!access||access.livello===1;
+  const release = null;
+  const htmlText=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const metrics=Object.freeze([
     ['Integrita GLB','23/23','PASS statico'],
     ['Immagini incorporate','143','Controllate'],
@@ -39,10 +41,11 @@
     ];
     return {pass:results.filter(Boolean).length,total:results.length};
   }
-  const markup=()=>[
+  const markup=(current=release)=>[
     '<div class="tc-head"><div><p class="tc-kicker">VIRTUAL TEST PILOT / RED TEAM</p><h2 id="tc-title">CENTURION TEST CENTER</h2></div><button type="button" id="tc-close" aria-label="Chiudi Test Center">Chiudi</button></div>',
     '<p class="tc-status"><strong>HOLD</strong> — validazione aeronautica non conclusa. Nessuna qualificazione addestrativa.</p>',
-    '<p>Ultimo rapporto: 29 novembre 2026. Asset e CI: revisione <code>a02f0f2f</code>. Dati storici, non misure di un volo in corso.</p>',
+    '<section aria-labelledby="tc-release"><h3 id="tc-release">Report della build corrente</h3><p class="tc-status">'+(current?'Revisione <code>'+htmlText(current.revision||'locale')+'</code> — '+htmlText(current.summary):'Report non generato in questa copia. Consultare GitHub Actions.')+'</p><div class="tc-links"><a href="ai-academy/index.html">AI Academy / Scientific Reference Lab</a><a href="ai-academy/science-reference.json">Report scientifico della build</a><a href="ai-academy/matrix.json">Matrice visuale e integrità asset</a><a target="_blank" rel="noopener noreferrer" href="https://github.com/stefanopasqual/centurion2/actions/workflows/academy-endurance.yml">Collaudi giornalieri e report browser</a></div><p>I risultati del laboratorio generico, dei menu simulati e dei file 3D non dimostrano validazione dinamica o rendering integrale della flotta.</p></section>',
+    '<p>Archivio storico: 29 novembre 2026. Asset e CI: revisione <code>a02f0f2f</code>. Dati storici, non misure di un volo in corso.</p>',
     '<section aria-labelledby="tc-results"><h3 id="tc-results">Evidenze di collaudo</h3><div class="tc-metrics">',
     ...metrics.map(([name,value,note])=>'<div class="tc-stat"><span>'+name+'</span><strong>'+value+'</strong><small>'+note+'</small></div>'),
     '</div></section>',
