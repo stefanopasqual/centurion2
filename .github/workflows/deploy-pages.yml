@@ -519,6 +519,7 @@ jobs:
           node --check extracted/site/js/maps5.js
           node --check extracted/site/js/volo.js
           node .github/maps/test_freeflight_picker.cjs extracted/site
+          node --test .github/home/test_glb_asset_check.cjs
           node .github/home/academy-visual-matrix.cjs --site extracted/site
           python3 - <<'PY'
           import json, os

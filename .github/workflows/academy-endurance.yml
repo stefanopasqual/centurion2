@@ -16,6 +16,8 @@ on:
       - '.github/home/ai_academy.html'
       - '.github/home/academy-endurance.cjs'
       - '.github/home/academy-visual-matrix.cjs'
+      - '.github/home/glb_asset_check.cjs'
+      - '.github/home/test_glb_asset_check.cjs'
       - '.github/home/science_reference.py'
       - '.github/home/test_science_reference.py'
       - '.github/home/italia_hd.js'
@@ -57,7 +59,9 @@ jobs:
           set -o pipefail
           node --test qa-physics-lab/physics-lab/test.mjs qa-physics-lab/physics-lab/advanced.test.mjs qa-physics-lab/physics-lab/nesc02.test.mjs | tee academy-generic-physics.tap
       - name: Catalogue and map menu matrix (mocked renderer)
-        run: node .github/home/academy-visual-matrix.cjs --browser
+        run: |
+          node --test .github/home/test_glb_asset_check.cjs
+          node .github/home/academy-visual-matrix.cjs --browser
       - name: Run timed isolated grid QA
         env:
           MODE: ${{ github.event_name == 'schedule' && 'full' || github.event.inputs.mode || 'smoke' }}

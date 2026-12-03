@@ -31,6 +31,20 @@ class EngineReleaseTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'differs'):
             engine_release(self.site, self.src)
 
+    def test_existing_build_transform_is_checked_exactly(self):
+        patch = self.src / 'transport.py'
+        patch.write_text("modify('js/aero_core.js', 'aero_core.js', 'civilian-build-fixture')", encoding='utf-8')
+        installed = self.site / 'js' / 'aero_core.js'
+        installed.write_bytes(b'civilian-build-fixture')
+        result = engine_release(self.site, self.src, patch)
+        self.assertEqual(result['modules']['aero_core.js']['source_equivalence'], 'PASS_EXPECTED_BUILD_TRANSFORM')
+        installed.write_bytes(b'civilian-build-fixture altered')
+        with self.assertRaisesRegex(ValueError, 'differs'):
+            engine_release(self.site, self.src, patch)
+        patch.write_text("modify('js/aero_core.js', 'absent', 'replacement')", encoding='utf-8')
+        with self.assertRaisesRegex(ValueError, 'anchor'):
+            engine_release(self.site, self.src, patch)
+
     def test_duplicate_or_late_module_rejected(self):
         page = self.page.read_text(encoding='utf-8')
         for bad in (page + '<script src="js/fdm6.js"></script>',
