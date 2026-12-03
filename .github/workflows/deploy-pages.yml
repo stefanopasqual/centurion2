@@ -531,6 +531,11 @@ jobs:
           revision=os.environ['GITHUB_SHA']
           assert science['build_revision']==matrix['buildRevision']==revision, 'QA report revision mismatch'
           assert science['production_aircraft_validated'] is False
+          assert (academy/'civil-replay.html').is_file()
+          assert (academy/'civil-data-LICENSE.txt').is_file()
+          replay=(academy/'civil-replay.html').read_text(encoding='utf-8')
+          assert '__CIVIL_DATA_JSON__' not in replay and '"durationSeconds": 4219' in replay
+          assert 'civil-replay.html' in (academy/'index.html').read_text(encoding='utf-8')
           assert science['civil_data']['status']=='PASS_WITH_DATA_WARNING'
           assert len(matrix['pairs'])==len(matrix['maps'])*len(matrix['aircraft'])
           assert all(p['flight']=='not-executed' and p['visualRender']=='not-executed' for p in matrix['pairs'])

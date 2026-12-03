@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Centurion | Civil Research Lab</title>
+<style>
+:root{color-scheme:dark;font:16px system-ui;background:#0b1523;color:#e5edf7}body{max-width:820px;margin:auto;padding:16px}a{color:#8edaf4}h1{font-size:clamp(24px,6vw,36px)}p{line-height:1.55}.panel{padding:16px;background:#17283b;border:1px solid #40546b;border-radius:12px;margin:12px 0}.controls{display:flex;flex-wrap:wrap;gap:12px;align-items:center}select,button{font:inherit;min-height:44px;background:#29445b;color:#fff;border:1px solid #6b819a;border-radius:8px;padding:8px}input[type=range]{width:100%;margin:12px 0}#chart{display:block;width:100%;height:auto}small{color:#b4c5d6}button:focus-visible,select:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid #a5daf4;outline-offset:3px}svg text{fill:#b4c5d6;font:12px system-ui}#reading{font-size:clamp(18px,4vw,27px);font-weight:bold;font-variant-numeric:tabular-nums}
+</style></head><body><a href="index.html">← AI Academy</a><h1>Civil Research Lab</h1><p>Registrazione civile reale in sola lettura. Medie dei campioni validi in finestre di dieci secondi; nessuna posizione geografica, nessun comando o previsione.</p>
+<p id="unavailable" hidden>Dataset non disponibile in questa build.</p><section class="panel" id="replay" hidden><h2>Telemetria civile registrata</h2><p id="coverage"></p><p id="warning"></p>
+<div class="controls"><label for="channel">Canale</label><select id="channel"><option value="IAS">Velocità indicata</option><option value="OAT">Temperatura esterna</option><option value="Pitch">Beccheggio</option><option value="Roll">Rollio</option></select><button id="play">Riproduci</button></div>
+<svg id="chart" viewBox="0 0 640 220" role="img" aria-label="Grafico della telemetria civile"></svg><label for="time">Posizione nella registrazione</label><input id="time" type="range" min="0" max="0" value="0" step="1"><p id="reading"></p><p id="quality"></p><small>Riproduzione accelerata del grafico, non del volo. Nessuna interpolazione dei campioni mancanti.</small></section>
+<section class="panel"><h2>Ricerca civile ASK 21</h2><p>Laboratorio dinamico separato. Screening statico VTP-06: 15/16 punti conformi; validazione indipendente HOLD.</p><p><a href="https://github.com/stefanopasqual/centurion2/actions/workflows/academy-endurance.yml">Report dei collaudi</a> · <a href="https://github.com/stefanopasqual/centurion2/tree/research/vtp05-civilian/civilian-vtp05">Sorgenti e protocollo civile</a></p><p>Non qualificato per addestramento o pianificazione del volo reale. Nessun collegamento al motore della flotta.</p></section>
+<p id="source"></p><script id="civil-data" type="application/json">__CIVIL_DATA_JSON__</script>
+<script>
+'use strict';
+(()=>{
+ const get=id=>document.getElementById(id),data=JSON.parse(get('civil-data').textContent);
+ if(!data){get('unavailable').hidden=false;return;}
+ const bins=data.bins;
+ get('replay').hidden=false;
+ get('coverage').textContent=data.rows+' registrazioni · '+bins.length+' finestre · durata '+Math.floor(data.durationSeconds/60)+' min '+data.durationSeconds%60+' s';
+ get('warning').textContent=data.malformedRowsExcluded+' riga esclusa; '+data.duplicateTimestamps+' timestamp duplicato conservato. Campioni non validi esclusi dalle medie.';
+ const select=get('channel'),slider=get('time'),play=get('play'),svg=get('chart');
+ slider.max=String(bins.length-1);
+ function el(name,attrs,text){
+   const node=document.createElementNS('http://www.w3.org/2000/svg',name);
+   for(const [k,v] of Object.entries(attrs))node.setAttribute(k,String(v));
+   if(text!==undefined)node.textContent=text;
+   svg.appendChild(node);
+ }
+ const clock=t=>Math.floor(t/60)+':'+String(t%60).padStart(2,'0');
+ let timer=null;
+ function stop(){if(timer!==null)clearInterval(timer);timer=null;play.textContent='Riproduci';}
+ function draw(){
+   const key=select.value,i=Number(slider.value),row=bins[i],points=bins.map(b=>b.values[key]);
+   const finite=points.filter(Number.isFinite),lo=Math.min(...finite),hi=Math.max(...finite),span=hi-lo||1;
+   const x=j=>44+568*j/Math.max(1,bins.length-1),y=v=>190-152*(v-lo)/span;
+   svg.replaceChildren();
+   for(let j=0;j<=4;j++){const v=lo+span*j/4,yy=y(v);el('line',{x1:44,x2:612,y1:yy,y2:yy,stroke:'#40546b'});el('text',{x:40,y:yy+4,'text-anchor':'end'},v.toFixed(1));}
+   let d='',open=false;
+   for(let j=0;j<points.length;j++){const v=points[j];if(!Number.isFinite(v)){open=false;continue;}d+=(open?'L':'M')+x(j).toFixed(2)+' '+y(v).toFixed(2)+' ';open=true;}
+   el('path',{d,fill:'none',stroke:'#8edaf4','stroke-width':1.7});
+   el('line',{x1:x(i),x2:x(i),y1:24,y2:194,stroke:'#e5ba75'});
+   if(Number.isFinite(points[i]))el('circle',{cx:x(i),cy:y(points[i]),r:4,fill:'#e5ba75'});
+   el('text',{x:44,y:211},'0:00');el('text',{x:612,y:211,'text-anchor':'end'},clock(data.durationSeconds));
+   get('reading').textContent=clock(row.t)+' · '+(Number.isFinite(points[i])?points[i].toFixed(2)+' '+data.channels[key]:'dato assente');
+   get('quality').textContent=row.valid[key]+' / '+row.count+' campioni validi nella finestra';
+ }
+ select.addEventListener('change',draw);slider.addEventListener('input',draw);
+ play.addEventListener('click',()=>{if(timer!==null){stop();return;}if(Number(slider.value)>=bins.length-1){slider.value='0';draw();}play.textContent='Pausa';timer=setInterval(()=>{if(Number(slider.value)>=bins.length-1){stop();return;}slider.value=String(Number(slider.value)+1);draw();},200);});
+ document.addEventListener('visibilitychange',()=>{if(document.hidden)stop();});
+ const source=get('source'),link=document.createElement('a');link.href=data.source;link.textContent='Captain Flight Dataset, Kuangwei Hwang';source.append('Fonte: ',link,' · ');const license=document.createElement('a');license.href='civil-data-LICENSE.txt';license.textContent='Licenza MIT';source.append(license);
+ draw();
+})();
+</script></body></html>

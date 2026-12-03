@@ -18,6 +18,10 @@ cmd=["python3", str(source/"science_reference.py"), "--output", str(report_path)
 if len(sys.argv)>2:
     cmd.extend(["--telemetry", sys.argv[2]])
 subprocess.run(cmd, check=True)
+replay_cmd=["python3", str(source/"build_civil_replay.py"), "--output", str(academy/"civil-replay.html")]
+if len(sys.argv)>2:
+    replay_cmd.extend(["--telemetry", sys.argv[2]])
+subprocess.run(replay_cmd, check=True)
 report=json.loads(report_path.read_text(encoding="utf-8"))
 assert report["production_aircraft_validated"] is False
 revision=os.environ.get("GITHUB_SHA","")

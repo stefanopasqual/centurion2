@@ -19,6 +19,9 @@ on:
       - '.github/home/glb_asset_check.cjs'
       - '.github/home/test_glb_asset_check.cjs'
       - '.github/home/science_reference.py'
+      - '.github/home/build_civil_replay.py'
+      - '.github/home/civil_replay.html'
+      - '.github/home/civil_replay.test.cjs'
       - '.github/home/test_science_reference.py'
       - '.github/home/italia_hd.js'
       - '.github/home/italia_fleet.js'
@@ -78,7 +81,7 @@ jobs:
           if-no-files-found: warn
   science-reference:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - name: Checkout pinned civil flight log
@@ -93,12 +96,20 @@ jobs:
         run: |
           python3 .github/home/test_science_reference.py
           python3 .github/home/science_reference.py --output science-reference-report.json --telemetry qa-civil-data/flight_dataset/SMO-SMX-full-flight-garmin-perspective-raw-3-11-2026.csv
+      - name: Civil replay browser checks
+        run: |
+          python3 .github/home/build_civil_replay.py --output civil-replay/civil-replay.html --telemetry qa-civil-data/flight_dataset/SMO-SMX-full-flight-garmin-perspective-raw-3-11-2026.csv
+          npm install --prefix .github/home --no-save --ignore-scripts playwright@1.56.1
+          .github/home/node_modules/.bin/playwright install --with-deps chromium
+          node .github/home/civil_replay.test.cjs civil-replay/civil-replay.html
       - name: Upload reference report
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: science-reference-report
-          path: science-reference-report.json
+          path: |
+            science-reference-report.json
+            civil-replay/
           if-no-files-found: warn
   generic-physics-browser:
     runs-on: ubuntu-24.04
