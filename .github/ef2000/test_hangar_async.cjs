@@ -33,9 +33,25 @@ function harness(){
  return {context,saved,archived,placed,placedExtras,notes,requests,file,importFile:()=>context.$('#upload').onchange()};
 }
 const tests=[
+ ['visual quality honors GPU limits and pixel budgets',()=>{
+  const context={};vm.createContext(context);
+  vm.runInContext(section('function visualProfile(','\nfunction sharpenTextures('),context);
+  const p=context.visualProfile;
+  for(const mode of ['auto','balanced','high','ultra','invalid']){
+   for(const [w,h,dpr,size,ram] of [[390,844,3,4096,4],[844,390,3,8192,8],[1920,1080,1,8192,8],[7680,4320,2,2048,2]]){
+    const r=p(mode,w,h,dpr,size,ram);
+    assert.ok(r.ratio>0 && Math.max(w,h)*r.ratio<=size+1e-8);
+    assert.ok(w*h*r.ratio*r.ratio<=r.pixels+1e-5);
+    assert.ok(r.shadowSize<=size&&r.shadowSize<=4096);
+   }
+  }
+  assert.equal(p('auto',390,844,3,8192,8).name,'high');
+  assert.equal(p('auto',390,844,3,8192,2).name,'balanced');
+  assert.ok(p('ultra',1280,720,1,8192,8).ratio>p('high',1280,720,1,8192,8).ratio);
+ }],
  ['display modes restore original materials and hide unsupported overlays',()=>{
   const elements=new Map(),engineeringMaterial={},originalMaterial={};
-  const context={aircraft:{material:originalMaterial},selected:model('f16'),scene:{},grid:{},floor:{},engineeringMaterial,controls:{},
+  const context={aircraft:{material:originalMaterial},selected:model('f16'),scene:{},grid:{},floor:{},studioFloor:{},hangarFloor:{},fill:{},engineeringMaterial,controls:{},
    $:key=>{if(!elements.has(key))elements.set(key,{setAttribute(name,value){this[name]=value;},classList:{toggle(){}}});return elements.get(key);}};
   vm.createContext(context);
   vm.runInContext(section('function setDisplayMode(mode)','\n// Livrea CENTURION'),context);
@@ -47,6 +63,12 @@ const tests=[
   assert.equal(context.scene.overrideMaterial,null);
   assert.equal(context.aircraft.material,originalMaterial);
   assert.equal(context.grid.visible,true);
+  mode('studio');
+  assert.equal(context.grid.visible,false);
+  assert.equal(context.floor.visible,true);
+  assert.equal(context.floor.material,context.studioFloor);
+  mode('standard');
+  assert.equal(context.floor.material,context.hangarFloor);
   mode('aerodynamic');
   assert.equal(context.$('#flow-overlay').hidden,false);
   context.selected=model('pilota');
