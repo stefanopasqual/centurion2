@@ -5,6 +5,7 @@ on:
     paths:
       - '.github/blackhawk/**'
       - '.github/cockpit/**'
+      - '.github/sonic/**'
       - '.github/aero/**'
       - '.github/airbus/**'
       - '.github/freeflight/**'
@@ -19,6 +20,7 @@ on:
     paths:
       - '.github/blackhawk/**'
       - '.github/cockpit/**'
+      - '.github/sonic/**'
       - '.github/aero/**'
       - '.github/airbus/**'
       - '.github/freeflight/**'
@@ -38,6 +40,7 @@ jobs:
       - name: Syntax and physics regression
         run: |
           node .github/cockpit/test_cockpit.cjs
+          node .github/sonic/test_comfort_buffet.cjs
           node .github/freeflight/test_heli_arcade.cjs
           node --check .github/blackhawk/heli_fdm.js
           node --check .github/blackhawk/test_heli.cjs

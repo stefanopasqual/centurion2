@@ -17,10 +17,20 @@ change("volo.js",
 
 change("volo.js",
 '  function aggiorna(dtR) {',
-'''  function aggiornaSonic(dt){
-    if(!S||!S.pl||!S.pl.vivo){if(S&&S.fx)S.fx.buffet=0;return;}
+'''  // Comfort visivo: inviluppo cosmetico breve, separato da fisica e audio.
+  function comfortBuffet(fx, amount, dt){
+    if(!fx)return;
+    if(!Number.isFinite(amount)||amount<=0.01){fx.buffetElapsed=0;fx.buffet=0;return;}
+    const age=Number.isFinite(fx.buffetElapsed)?Math.max(0,fx.buffetElapsed):0;
+    const elapsed=Math.min(0.6,age+(Number.isFinite(dt)?Math.max(0,dt):0));
+    const fade=Math.max(0,1-elapsed/0.6);
+    fx.buffetElapsed=elapsed;
+    fx.buffet=0.25*Math.min(1,amount)*fade*fade;
+  }
+  function aggiornaSonic(dt){
+    if(!S||!S.pl||!S.pl.vivo){if(S)comfortBuffet(S.fx,0,0);return;}
     const P=S.pl;
-    if(P.A.drone||P.A.nonArmato){if(S.fx)S.fx.buffet=0;return;}
+    if(P.A.drone||P.A.nonArmato){comfortBuffet(S.fx,0,0);return;}
     const mach=Math.max(0,P.M||0);
     const humidity=(APP.sc&&APP.sc.meteo&&APP.sc.meteo.umidita!=null)
       ? Math.max(0,Math.min(1,+APP.sc.meteo.umidita/100)):.68;
@@ -47,17 +57,15 @@ change("volo.js",
     if(S.sonicPending&&S.t>=S.sonicPending.t){
       S.sonicPending=null;
       if(S.cam!=="cockpit"&&S.cam!=="helmet"){
-        if(S.fx)S.fx.scossa=Math.max(S.fx.scossa||0,.9);
+        if(S.fx)S.fx.scossa=Math.max(S.fx.scossa||0,.18);
         if(S.cfg.audio&&AU&&window.CENTURION_SONIC)CENTURION_SONIC.boom(AU.ctx,AU.master,1.0);
       }
     }
-    // Buffet transonico: da Mach 0,95 le onde d'urto sull'ala oscillano e scuotono la cellula, sempre di piu'
-    // avvicinandosi a Mach 1; resta al massimo finche' il bang non arriva, poi appena supersonico (Mach 1,03) il
-    // flusso si assesta e il volo torna liscio. Piu' forte a bassa quota (pressione dinamica alta).
+    // Conserva l'attivazione grafica esistente, ma limita la scossa a un impulso di comfort.
+    // L'attesa dell'audio non deve prolungare la vibrazione.
     const liscia=(a,b,x)=>{const k=Math.max(0,Math.min(1,(x-a)/(b-a)));return k*k*(3-2*k);};
     let buffet=Math.pow(liscia(.95,.995,mach),1.3)*(1-liscia(1.005,1.03,mach));
-    if(S.sonicPending)buffet=1;
-    if(S.fx)S.fx.buffet=buffet*Math.max(.45,Math.min(1.25,(P.qbar||0)/25000));
+    comfortBuffet(S.fx,buffet*Math.max(.45,Math.min(1.25,(P.qbar||0)/25000)),S.pausa?0:dt);
   }
   function aggiorna(dtR) {''')
 

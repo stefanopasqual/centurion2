@@ -186,6 +186,7 @@ jobs:
           node --check extracted/site/js/thermal_camera.js
           cp .github/sonic/sonic_fx.js extracted/site/js/sonic_fx.js
           python3 .github/sonic/patch_sonic.py extracted/site
+          node .github/sonic/test_comfort_buffet.cjs extracted/site/js/volo.js
           node --check .github/aero/aero_core.js
           node .github/aero/test_aero.cjs
           cp .github/aero/aero_core.js extracted/site/js/aero_core.js
