@@ -198,5 +198,95 @@ window.CENTURION_COCKPIT = (() => {
     }
     g.restore();
   }
-  return {attach,resize,draw,profiles,eyes,inspect,setView,cameraEye,diagnose};
+
+  // Original decorative Arcade cockpit shell. Approximate game artwork, not authentic avionics or measured geometry.
+  const arcadeShells=new WeakMap();
+  function arcadeShell(world, active, eye, attitude, readings){
+    let shell=arcadeShells.get(world);
+    if(!active){if(shell)shell.visible=false;return;}
+    if(!shell){
+      shell=new THREE.Group();
+      const material=(color,roughness=.65)=>new THREE.MeshStandardMaterial({color,roughness,metalness:.18});
+      const dark=material(0x171b1c), trim=material(0x373d40), edge=material(0x777d7c), rubber=material(0x25282a);
+      const screen=new THREE.MeshBasicMaterial({color:0x10251e});
+      const glow=new THREE.MeshBasicMaterial({color:0x83cea5});
+      const glass=new THREE.MeshBasicMaterial({color:0x80c9a9,transparent:true,opacity:.10,depthWrite:false,side:THREE.DoubleSide});
+      const block=(w,h,d,x,y,z,m)=>{
+        const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);
+        o.position.set(x,y,z);shell.add(o);return o;
+      };
+      const rail=(a,b,r,m)=>{
+        const v=new THREE.Vector3(...a), u=new THREE.Vector3(...b), delta=u.clone().sub(v);
+        const o=new THREE.Mesh(new THREE.CylinderGeometry(r,r,delta.length(),8),m);
+        o.position.copy(v).add(u).multiplyScalar(.5);
+        o.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),delta.normalize());
+        shell.add(o);
+      };
+      // Low side rails leave the sky above the pilot completely open.
+      for(const sign of [-1,1]){
+        const points=[[sign*.63,-.23,-.55],[sign*.58,-.26,.05],[sign*.48,-.30,.65],[sign*.30,-.29,1.10]];
+        for(let i=1;i<points.length;i++){rail(points[i-1],points[i],.035,trim);rail([points[i-1][0],points[i-1][1]+.04,points[i-1][2]],[points[i][0],points[i][1]+.04,points[i][2]],.009,edge);}
+        block(.26,.17,.92,sign*.55,-.53,.1,dark);
+        for(let i=0;i<5;i++)block(.055,.014,.032,sign*.52,-.437,-.22+i*.12,rubber);
+      }
+      // Sculpted dark instrument panel and glareshield.
+      block(.96,.43,.12,0,-.52,.83,dark);
+      block(.99,.06,.32,0,-.30,.78,rubber);
+      block(.57,.045,.30,0,-.26,.93,trim);
+      const displays=[];
+      for(const sign of [-1,1]){
+        const x=sign*.29;
+        block(.30,.30,.055,x,-.48,.745,trim);
+        block(.235,.235,.014,x,-.48,.711,screen);
+        for(let i=0;i<5;i++){
+          const p=-.105+i*.0525;
+          block(.016,.016,.018,x-.136,-.48+p,.703,edge);
+          block(.016,.016,.018,x+.136,-.48+p,.703,edge);
+          block(.016,.016,.018,x+p,-.48-.136,.703,edge);
+          block(.016,.016,.018,x+p,-.48+.136,.703,edge);
+        }
+        const canvas=document.createElement("canvas");canvas.width=256;canvas.height=256;
+        const ctx=canvas.getContext("2d");const tex=new THREE.CanvasTexture(canvas);
+        tex.minFilter=THREE.LinearFilter;
+        const face=new THREE.Mesh(new THREE.PlaneGeometry(.225,.225),new THREE.MeshBasicMaterial({map:tex,side:THREE.DoubleSide}));
+        face.position.set(x,-.48,.698);face.rotation.y=Math.PI;shell.add(face);
+        displays.push({ctx,tex,canvas,sign});
+      }
+      block(.18,.10,.045,0,-.38,.73,trim);
+      for(let i=0;i<4;i++)block(.028,.012,.018,-.054+i*.036,-.38,.699,edge);
+      // Tall transparent combiner, free of weapons and tactical symbology.
+      const pane=new THREE.Mesh(new THREE.PlaneGeometry(.28,.29),glass);
+      pane.position.set(0,-.105,.98);shell.add(pane);
+      for(const sign of [-1,1])rail([sign*.145,-.26,.98],[sign*.145,.045,.98],.007,trim);
+      rail([-.15,-.26,.98],[.15,-.26,.98],.018,dark);
+      block(.20,.045,.15,0,-.272,.94,dark);
+      // A restrained tint along the canopy edges, without an overhead arch.
+      for(const sign of [-1,1]){
+        rail([sign*.59,-.19,-.4],[sign*.53,-.23,.25],.006,glow);
+        rail([sign*.53,-.23,.25],[sign*.38,-.24,.81],.006,glow);
+      }
+      shell.userData.displays=displays;shell.userData.readingKey="";
+      arcadeShells.set(world,shell);world.add(shell);
+    }
+    shell.visible=true;shell.position.copy(eye);shell.quaternion.copy(attitude);
+    // Generic game speed and altitude readouts, not F-16 avionics.
+    const values=[Math.round(readings.kt||0),Math.round((readings.alt||0)/10)*10];
+    const key=values.join("/");
+    if(key!==shell.userData.readingKey){
+      shell.userData.readingKey=key;
+      shell.userData.displays.forEach(({ctx,tex,sign},i)=>{
+        if(!ctx)return;
+        ctx.fillStyle="#071a14";ctx.fillRect(0,0,256,256);
+        ctx.strokeStyle="#315b45";ctx.lineWidth=2;ctx.strokeRect(12,12,232,232);
+        ctx.fillStyle="#9fdfb7";ctx.font="20px monospace";ctx.textAlign="center";
+        ctx.fillText(i?"ALTITUDE":"AIRSPEED",128,58);
+        ctx.font="46px monospace";ctx.fillText(String(values[i]),128,132);
+        ctx.font="22px monospace";ctx.fillText(i?"FT":"KT",128,166);
+        ctx.strokeStyle="#54996f";ctx.beginPath();ctx.moveTo(28,199);ctx.lineTo(228,199);ctx.stroke();
+        tex.needsUpdate=true;
+      });
+    }
+  }
+
+  return {attach,resize,draw,profiles,eyes,inspect,setView,cameraEye,diagnose,arcadeShell};
 })();
