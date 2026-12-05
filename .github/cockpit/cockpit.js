@@ -201,7 +201,16 @@ window.CENTURION_COCKPIT = (() => {
 
   // Original decorative Arcade cockpit shell. Approximate game artwork, not authentic avionics or measured geometry.
   const arcadeShells=new WeakMap();
+  function disposeArcadeShell(world){
+    const shell=arcadeShells.get(world);
+    if(!shell)return;
+    const materials=new Set();
+    shell.traverse(o=>{if(o.geometry)o.geometry.dispose();if(o.material)materials.add(o.material);});
+    for(const material of materials){if(material.map)material.map.dispose();material.dispose();}
+    world.remove(shell);arcadeShells.delete(world);
+  }
   function arcadeShell(world, active, eye, attitude, readings){
+    if(!world)return;
     let shell=arcadeShells.get(world);
     if(!active){if(shell)shell.visible=false;return;}
     if(!shell){
@@ -230,26 +239,26 @@ window.CENTURION_COCKPIT = (() => {
         for(let i=0;i<5;i++)block(.055,.014,.032,sign*.52,-.437,-.22+i*.12,rubber);
       }
       // Sculpted dark instrument panel and glareshield.
-      block(.96,.43,.12,0,-.52,.83,dark);
-      block(.99,.06,.32,0,-.30,.78,rubber);
-      block(.57,.045,.30,0,-.26,.93,trim);
-      const displays=[];
+      block(.96,.40,.12,0,-.46,.83,dark);
+      block(.99,.045,.30,0,-.255,.78,rubber);
+      block(.57,.045,.30,0,-.235,.93,trim);
+      const displays=[],panelY=-.39;
       for(const sign of [-1,1]){
         const x=sign*.29;
-        block(.30,.30,.055,x,-.48,.745,trim);
-        block(.235,.235,.014,x,-.48,.711,screen);
+        block(.30,.30,.055,x,panelY,.745,trim);
+        block(.235,.235,.014,x,panelY,.711,screen);
         for(let i=0;i<5;i++){
           const p=-.105+i*.0525;
-          block(.016,.016,.018,x-.136,-.48+p,.703,edge);
-          block(.016,.016,.018,x+.136,-.48+p,.703,edge);
-          block(.016,.016,.018,x+p,-.48-.136,.703,edge);
-          block(.016,.016,.018,x+p,-.48+.136,.703,edge);
+          block(.016,.016,.018,x-.136,panelY+p,.703,edge);
+          block(.016,.016,.018,x+.136,panelY+p,.703,edge);
+          block(.016,.016,.018,x+p,panelY-.136,.703,edge);
+          block(.016,.016,.018,x+p,panelY+.136,.703,edge);
         }
         const canvas=document.createElement("canvas");canvas.width=256;canvas.height=256;
         const ctx=canvas.getContext("2d");const tex=new THREE.CanvasTexture(canvas);
         tex.minFilter=THREE.LinearFilter;
         const face=new THREE.Mesh(new THREE.PlaneGeometry(.225,.225),new THREE.MeshBasicMaterial({map:tex,side:THREE.DoubleSide}));
-        face.position.set(x,-.48,.698);face.rotation.y=Math.PI;shell.add(face);
+        face.position.set(x,panelY,.698);face.rotation.y=Math.PI;shell.add(face);
         displays.push({ctx,tex,canvas,sign});
       }
       block(.18,.10,.045,0,-.38,.73,trim);
@@ -288,5 +297,5 @@ window.CENTURION_COCKPIT = (() => {
     }
   }
 
-  return {attach,resize,draw,profiles,eyes,inspect,setView,cameraEye,diagnose,arcadeShell};
+  return {attach,resize,draw,profiles,eyes,inspect,setView,cameraEye,diagnose,arcadeShell,disposeArcadeShell};
 })();
