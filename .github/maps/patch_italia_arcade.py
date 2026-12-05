@@ -29,6 +29,19 @@ helper = r'''
   let italyArcade = false, italyArcadeNext = false;
   const ARC_R = 420;
   const arcadeRace = cfg => cfg?.arcadeMode === "race";
+  const arcadeF16View = (active, state) => !!(active && state?.cfg?.aereo === "F16" && state.cam === "cockpit" && state.pl?.vivo && !state.seqCam && !state.cineCam);
+  function syncArcadeF16(){
+    const C=window.CENTURION_COCKPIT;
+    if(!C?.arcadeShell)return;
+    const active=arcadeF16View(italyArcade,S);
+    if(!active){C.arcadeShell(scene,false);return;}
+    const P=S.pl;
+    const eye=(P.obj&&C.cameraEye(P.obj,"F16"))||P.pos.clone().add(V3(0,1.2,3.2).applyQuaternion(P.Q));
+    if(P.obj)P.obj.visible=false;
+    C.arcadeShell(scene,true,eye,P.Q,{kt:P.V*KT,alt:P.pos.y*FT});
+    // Wide conventional perspective; no costly multi-camera fisheye pass on mobile.
+    camera.fov=mobile()?76:80;camera.updateProjectionMatrix();
+  }
   // Montebelluna course flies higher: Monte Grappa (1775 m) is ~20 km from the town.
   const ARC_SITES = { volo: { c: [41.9028, 12.4964], alt: 1500, hdg: 0 }, mont: { c: [45.7767, 12.0436], alt: 2400, hdg: 0 } };
   const italySite = () => ARC_SITES[S && S.cfg && S.cfg.partenza === "mont" ? "mont" : "volo"];
@@ -228,6 +241,11 @@ patch("const carico = () => { const A = AEREI[p.aereo]||AEREI.F16;",
 patch("function istruzioniHtml() {",
       "function istruzioniHtml() {\n    if (italyArcade) return '<div class=\"vl-help\"><h4>Arcade · volo libero e sfide</h4><p>Volo libero: esplora senza cronometro, porte o punti. In modalità Porte a tempo: Attraversa le porte nell\\'ordine: la porta gialla è la prossima, ogni porta dà punti e +16 s. Il rombo giallo e la freccia ti indicano dove andare. Se il tempo finisce o ti schianti, la corsa termina. Comandi originali: frecce/WASD cloche · Q/E pedaliera · R/F manetta · V visuale · P/Esc pausa. Su mobile cloche e manetta originali.</p></div>';")
 
+# --- visual-only F16 cockpit, after the existing camera update ------------------------------
+patch("if (!cameraSequenza(dt)) aggiornaCameraBase(dt); scossaCamera(dt);",
+      "if (!cameraSequenza(dt)) aggiornaCameraBase(dt); scossaCamera(dt); syncArcadeF16();")
+patch("hasInterior:!!(p.obj && CENTURION_COCKPIT.inspect(p.obj,S.cfg.aereo)?.hasInterior)",
+      "hasInterior:arcadeF16View(italyArcade,S)||!!(p.obj && CENTURION_COCKPIT.inspect(p.obj,S.cfg.aereo)?.hasInterior)")
 # --- spawn, per-frame update, HUD, end screen -----------------------------------------------
 patch("P.M = 0; P.agl = 0; P.qbar = 0;", "if (italyScenario) italyStart(P);\n    P.M = 0; P.agl = 0; P.qbar = 0;")
 patch("creaGiocatore(); creaNemici(cfg.nemici || 0);", "creaGiocatore(); creaNemici(cfg.nemici || 0); arcadeBuild();")
