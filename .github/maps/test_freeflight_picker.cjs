@@ -87,3 +87,6 @@ assert(uiSrc.includes("if (S && S.cineCam) syncArcadeF16();"));
 assert(uiSrc.includes("CENTURION_COCKPIT.disposeArcadeShell(scene)"));
 assert(cockpitSrc.includes("world.remove(shell);arcadeShells.delete(world)"));
 console.log("PASS visual F16 arcade cockpit gating and integration");
+
+// Exercise the actual staged cockpit module before deployment.
+require('node:child_process').execFileSync(process.execPath,[path.join(__dirname,'../cockpit/test_arcade_shell.cjs'),path.join(root,'js/cockpit.js')],{stdio:'inherit'});
