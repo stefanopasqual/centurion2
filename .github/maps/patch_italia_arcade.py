@@ -69,7 +69,7 @@ helper = r'''
       hd = Math.atan2(g0.x - s0.x, -(g0.z - s0.z)); v = 300; alt = site.alt;
     }
     P.pos = V3(s0.x, alt, s0.z); P.vel = V3(Math.sin(hd), 0, -Math.cos(hd)).multiplyScalar(v);
-    P.Q = quatDaAssetto(hd, 0, 0); P.aTerra = false; P.carrello = false; S.thr = arcadeRace(S.cfg) ? 0.9 : 0.65;
+    P.Q = quatDaAssetto(hd, 0, 0); P.aTerra = false; P.carrello = false; S.thr = italyArcade && !arcadeRace(S.cfg) ? 0.65 : 0.9;
   }
   function arcadeRefresh() {
     const A = S.arc;
@@ -242,6 +242,10 @@ patch("function istruzioniHtml() {",
       "function istruzioniHtml() {\n    if (italyArcade) return '<div class=\"vl-help\"><h4>Arcade · volo libero e sfide</h4><p>Volo libero: esplora senza cronometro, porte o punti. In modalità Porte a tempo: Attraversa le porte nell\\'ordine: la porta gialla è la prossima, ogni porta dà punti e +16 s. Il rombo giallo e la freccia ti indicano dove andare. Se il tempo finisce o ti schianti, la corsa termina. Comandi originali: frecce/WASD cloche · Q/E pedaliera · R/F manetta · V visuale · P/Esc pausa. Su mobile cloche e manetta originali.</p></div>';")
 
 # --- visual-only F16 cockpit, after the existing camera update ------------------------------
+patch("function aggiornaCamera(dt) {",
+      "function aggiornaCamera(dt) { if (S && S.cineCam) syncArcadeF16();")
+patch("function distruggiScena() {",
+      "function distruggiScena() { if (scene && window.CENTURION_COCKPIT) CENTURION_COCKPIT.disposeArcadeShell(scene);")
 patch("if (!cameraSequenza(dt)) aggiornaCameraBase(dt); scossaCamera(dt);",
       "if (!cameraSequenza(dt)) aggiornaCameraBase(dt); scossaCamera(dt); syncArcadeF16();")
 patch("hasInterior:!!(p.obj && CENTURION_COCKPIT.inspect(p.obj,S.cfg.aereo)?.hasInterior)",
