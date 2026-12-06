@@ -17,6 +17,11 @@
   const T=window.THREE;
   if(!T)return;
   const PI=Math.PI,clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+  function visualFade(recent,target,dt){
+    const seconds=Number.isFinite(dt)?Math.max(0,Math.min(.25,dt)):1/60;
+    const retention=target>recent?.78:.90;
+    return target+(recent-target)*Math.pow(retention,60*seconds);
+  }
   // contenitore per un caccia di 15 m (l'aereo ha il centro nell'origine e il muso verso +Z)
   const RB=5.2,Z0=1.8,Z1=-9.6;
   const passi=()=>(/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent||'')?10:16);
@@ -114,20 +119,24 @@
     };
     group.add(mesh);
     group.visible=false;
-    let recent=0;
+    let recent=0,lastT=null;
     function update(pos,quat,mach,humidity,t,size){
-      if(!pos||!quat){group.visible=false;return;}
+      if(!pos||!quat||!Number.isFinite(mach)){group.visible=false;recent=0;lastT=null;return;}
+      const dt=lastT===null||!Number.isFinite(t)?1/60:t-lastT;
+      lastT=Number.isFinite(t)?t:null;
+      if(dt<0)recent=0;
       // transonico: massimo appena sotto Mach 1, sparisce in pieno supersonico
       const picco=Math.exp(-Math.pow((mach-.995)/.05,2));
       // aria secca: solo un velo; aria umida (default 68%): nuvola piena
-      const umido=clamp((humidity-.35)/.35,.18,1);
+      const umido=clamp(((Number.isFinite(humidity)?humidity:.68)-.35)/.35,.18,1);
       const target=picco*umido;
-      recent+=(target-recent)*(target>recent?.22:.1);
+      // Stessa dissolvenza a parita di tempo, non di numero di fotogrammi.
+      recent=visualFade(recent,target,dt<0?1/60:dt);
       group.visible=recent>.02;
       group.position.copy(pos);
       group.quaternion.copy(quat);
       group.scale.setScalar(clamp(size||1,.35,3));
-      material.uniforms.uTime.value=(t||0)%1000;
+      material.uniforms.uTime.value=Number.isFinite(t)?t%1000:0;
       material.uniforms.uOpacity.value=recent;
     }
     function dispose(){root.remove(group);material.dispose();}

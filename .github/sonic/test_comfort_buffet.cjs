@@ -26,3 +26,21 @@ comfort(null,1,.1);
 assert.ok(!source.includes('if(S.sonicPending)buffet=1;'),'audio must not hold camera vibration');
 assert.ok(source.includes('S.fx.scossa=Math.max(S.fx.scossa||0,.18);'),'reduced sonic camera impulse missing');
 console.log('PASS cosmetic transonic shake: cap, short fade, no sustained shake, rearm, 30/60/120 Hz');
+
+const visualSource=fs.readFileSync(path.join(__dirname,'sonic_fx.js'),'utf8');
+const fadeStart=visualSource.indexOf('function visualFade('),fadeEnd=visualSource.indexOf('\n  //',fadeStart);
+assert.ok(fadeStart>=0&&fadeEnd>fadeStart,'visual fade missing');
+const visualFade=new Function(visualSource.slice(fadeStart,fadeEnd)+'\nreturn visualFade;')();
+const close=(a,b)=>assert.ok(Math.abs(a-b)<1e-12,`${a} != ${b}`);
+for(const hz of [30,60,120]){
+  let opacity=0;
+  for(let i=0;i<hz/2;i++)opacity=visualFade(opacity,1,1/hz);
+  close(opacity,1-Math.pow(.78,30));
+  for(let i=0;i<hz/2;i++)opacity=visualFade(opacity,0,1/hz);
+  close(opacity,(1-Math.pow(.78,30))*Math.pow(.90,30));
+}
+close(visualFade(.5,1,0),.5);
+close(visualFade(.5,0,-1),.5);
+close(visualFade(0,1,NaN),.22);
+close(visualFade(1,0,10),Math.pow(.90,15));
+console.log('PASS visual condensation fade: 30/60/120 FPS, pause, clock edge cases');
