@@ -67,6 +67,9 @@ jobs:
           node .github/ef2000/test_hangar_async.cjs
           node .github/commander/test_commander.cjs
           node .github/maps/test_italia_terrain_governor.cjs
+          node .github/cockpit/test_arcade_asset.cjs
+          node .github/cockpit/test_arcade_shell.cjs
+          python3 .github/cockpit/test_stage_arcade_asset.py
       - name: Extract mobile website
         run: |
           test -f CENTURION2_GITHUB_MOBILE.zip || { echo "::error::Upload CENTURION2_GITHUB_MOBILE.zip to the root of this repository"; exit 1; }
