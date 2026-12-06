@@ -1,0 +1,33 @@
+name: Verify Arcade cockpit importer
+on:
+  pull_request:
+    paths:
+      - '.github/cockpit/**'
+      - '.github/maps/patch_italia_arcade.py'
+      - 'model-sources/cockpit/**'
+      - '.github/workflows/verify-cockpit-import.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  cockpit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run cockpit and importer regression tests
+        run: |
+          node --check .github/cockpit/arcade_asset.js
+          node .github/cockpit/test_arcade_asset.cjs
+          node .github/cockpit/test_cockpit.cjs
+          node .github/cockpit/test_arcade_shell.cjs
+          python3 .github/cockpit/test_stage_arcade_asset.py
+      - name: Check deployment staging without an asset
+        run: |
+          tmp=$(mktemp -d)
+          mkdir -p "$tmp/js"
+          printf '%s\n' '<script src="js/cockpit.js"></script>' > "$tmp/index.html"
+          python3 .github/cockpit/patch_cockpit3d.py "$tmp"
+          python3 .github/cockpit/patch_cockpit3d.py "$tmp"
+          test "$(grep -c 'src="js/cockpit3d.js"' "$tmp/index.html")" = 1
+          node --check "$tmp/js/cockpit3d.js"

@@ -21,13 +21,17 @@
     if (!world) return;
     let state = states.get(world);
     if (!active) {
-      if (state) { state.active = false; if (state.model) state.model.visible = false; if (state.credit) state.credit.hidden = true; }
+      if (state) { if (state.model) state.model.visible = false; if (state.credit) state.credit.hidden = true; }
       return fallback.call(C, world, false);
     }
     if (!state && typeof THREE.GLTFLoader === 'function') {
-      state = {active:true}; states.set(world, state);
-      new THREE.GLTFLoader().load(asset.file, gltf => {
-        const model = gltf.scene;
+      state = {}; states.set(world, state);
+      try { new THREE.GLTFLoader().load(asset.file, gltf => {
+        const model = gltf?.scene;
+        if (!model || typeof model.traverse !== 'function') return;
+        let hasGeometry = false;
+        model.traverse(o => { if (o.geometry) hasGeometry = true; });
+        if (!hasGeometry) { dispose(model); return; }
         if (states.get(world) !== state) { dispose(model); return; }
         state.model = new THREE.Group(); state.model.add(model);
         state.model.visible = false; world.add(state.model);
@@ -37,8 +41,8 @@
         credit.style.cssText = 'position:fixed;bottom:2px;left:50%;transform:translateX(-50%);z-index:10000;font:10px sans-serif;color:white;background:#202020;padding:2px 6px;max-width:90%;text-align:center';
         credit.hidden = true; document.body.appendChild(credit); state.credit = credit;
       }, undefined, () => { /* Keep the existing cabin if loading fails. */ });
+      } catch (_) { /* Synchronous loader failure: keep the existing cabin. */ }
     }
-    if (state) state.active = true;
     if (!state?.model) return fallback.call(C, world, true, eye, attitude, readings);
     fallback.call(C, world, false);
     state.model.position.copy(eye); state.model.quaternion.copy(attitude);
