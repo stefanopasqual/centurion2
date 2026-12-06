@@ -64,3 +64,29 @@ same(point({x:61000,z:-63000},origin),{x:1,z:-1,outside:true});
 assert.equal(point({x:NaN,z:0},origin),null);
 assert(uiSrc.includes('arcadeMiniMap(A, S.pl, g, W, H, sc);'));
 console.log('PASS Italia Arcade position minimap: origin, edges, outside, invalid position');
+
+
+// Visual shell is isolated to the recreational F16 cockpit, including camera changes.
+const f16Line=uiSrc.split("\n").find(x=>x.includes("const arcadeF16View ="));
+assert(f16Line);
+const f16View=vm.runInNewContext(f16Line+"\narcadeF16View;");
+const fv={cfg:{aereo:"F16"},cam:"cockpit",pl:{vivo:true}};
+assert.equal(f16View(true,fv),true);
+assert.equal(f16View(false,fv),false);
+assert.equal(f16View(true,{...fv,cam:"chase"}),false);
+assert.equal(f16View(true,{...fv,cfg:{aereo:"F15"}}),false);
+assert.equal(f16View(true,{...fv,pl:{vivo:false}}),false);
+assert.equal(f16View(true,{...fv,seqCam:{}}),false);
+assert.equal(f16View(true,{...fv,cineCam:()=>{}}),false);
+assert(uiSrc.includes("scossaCamera(dt); syncArcadeF16();"));
+const cockpitSrc=fs.readFileSync(path.join(root,"js/cockpit.js"),"utf8");
+assert(cockpitSrc.includes("arcadeShells=new WeakMap()"));
+assert(cockpitSrc.includes("shell.visible=false"));
+assert(cockpitSrc.includes("arcadeShell,disposeArcadeShell};"));
+assert(uiSrc.includes("if (S && S.cineCam) syncArcadeF16();"));
+assert(uiSrc.includes("CENTURION_COCKPIT.disposeArcadeShell(scene)"));
+assert(cockpitSrc.includes("world.remove(shell);arcadeShells.delete(world)"));
+console.log("PASS visual F16 arcade cockpit gating and integration");
+
+// Exercise the actual staged cockpit module before deployment.
+require('node:child_process').execFileSync(process.execPath,[path.join(__dirname,'../cockpit/test_arcade_shell.cjs'),path.join(root,'js/cockpit.js')],{stdio:'inherit'});

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""ITALIA ARCADE: timed gate race over Rome/Italy with fast, unarmed jets.
+"""ITALIA ARCADE: open-ended free flight and optional gate race with unarmed jets.
 
 Runs after patch_italia_native.py. It reuses the original Free Flight engine
 (controls, cockpit, cameras, audio, aircraft models) and adds only:
@@ -28,6 +28,20 @@ helper = r'''
   // ITALIA_ARCADE_BEGIN
   let italyArcade = false, italyArcadeNext = false;
   const ARC_R = 420;
+  const arcadeRace = cfg => cfg?.arcadeMode === "race";
+  const arcadeF16View = (active, state) => !!(active && state?.cfg?.aereo === "F16" && state.cam === "cockpit" && state.pl?.vivo && !state.seqCam && !state.cineCam);
+  function syncArcadeF16(){
+    const C=window.CENTURION_COCKPIT;
+    if(!C?.arcadeShell)return;
+    const active=arcadeF16View(italyArcade,S);
+    if(!active){C.arcadeShell(scene,false);return;}
+    const P=S.pl;
+    const eye=(P.obj&&C.cameraEye(P.obj,"F16"))||P.pos.clone().add(V3(0,1.2,3.2).applyQuaternion(P.Q));
+    if(P.obj)P.obj.visible=false;
+    C.arcadeShell(scene,true,eye,P.Q,{kt:P.V*KT,alt:P.pos.y*FT});
+    // Wide conventional perspective; no costly multi-camera fisheye pass on mobile.
+    camera.fov=mobile()?76:80;camera.updateProjectionMatrix();
+  }
   // Montebelluna course flies higher: Monte Grappa (1775 m) is ~20 km from the town.
   const ARC_SITES = { volo: { c: [41.9028, 12.4964], alt: 1500, hdg: 0 }, mont: { c: [45.7767, 12.0436], alt: 2400, hdg: 0 } };
   const italySite = () => ARC_SITES[S && S.cfg && S.cfg.partenza === "mont" ? "mont" : "volo"];
@@ -44,18 +58,18 @@ helper = r'''
     return out;
   }
   const arcadeJets = () => Object.keys(AEREI).filter(k => !AEREI[k].drone && !AEREI[k].rotorcraft && !AEREI[k].nonArmato && k !== "A10");
-  function apriItaliaArcade() { italyArcadeNext = true; apriItalia(); }
+  function apriItaliaArcade() { if (attivo()) chiudi(); italyArcadeNext = true; apriItalia(); }
   function italyStart(P) {
     const mont = S.cfg.partenza === "mont";
     if (!italyArcade && !mont) return;   // free flight from Rome keeps the original Italia HD start
     const site = italySite(), s0 = toXZ(site.c[0], site.c[1]);
     let hd = site.hdg, v = 250, alt = mont ? 2600 : site.alt;
-    if (italyArcade) {
+    if (italyArcade && arcadeRace(S.cfg)) {
       const c0 = arcCourse()[0], g0 = toXZ(c0.lat, c0.lon);
       hd = Math.atan2(g0.x - s0.x, -(g0.z - s0.z)); v = 300; alt = site.alt;
     }
     P.pos = V3(s0.x, alt, s0.z); P.vel = V3(Math.sin(hd), 0, -Math.cos(hd)).multiplyScalar(v);
-    P.Q = quatDaAssetto(hd, 0, 0); P.aTerra = false; P.carrello = false; S.thr = 0.9;
+    P.Q = quatDaAssetto(hd, 0, 0); P.aTerra = false; P.carrello = false; S.thr = italyArcade && !arcadeRace(S.cfg) ? 0.65 : 0.9;
   }
   function arcadeRefresh() {
     const A = S.arc;
@@ -69,9 +83,10 @@ helper = r'''
   function arcadeBuild() {
     if (!italyArcade || !italyScenario) return;
     const P = S.pl;
-    const gates = arcCourse().map(c => { const q = toXZ(c.lat, c.lon); return { x: q.x, y: c.alt, z: q.z }; });
-    // jets fly unarmed in this mode
+    // Both arcade modes are unarmed; only the challenge creates gates or a timer.
     P.armi = {}; P.colpi = 0; P.flare = 0; P.chaff = 0;
+    if (!arcadeRace(S.cfg)) return;
+    const gates = arcCourse().map(c => { const q = toXZ(c.lat, c.lon); return { x: q.x, y: c.alt, z: q.z }; });
     const group = new THREE.Group(); scene.add(group);
     const rings = [], beams = [];
     gates.forEach((g, i) => {
@@ -158,22 +173,22 @@ helper = r'''
   }
   function arcadeEnd(titolo, motivo) {
     if (!S || S.fine) return;
-    S.fine = true; const volo = S, A = S.arc, won = titolo === "TRAGUARDO";
+    S.fine = true; const volo = S, A = S.arc, won = !!A && titolo === "TRAGUARDO";
     const key = "centurion_italia_arcade_best"; let best = 0;
     try { best = +localStorage.getItem(key) || 0; } catch (e) {}
-    const total = A.score + (won ? Math.round(A.left * 50) : 0);
-    if (total > best) { best = total; try { localStorage.setItem(key, String(best)); } catch (e) {} }
+    const total = A ? A.score + (won ? Math.round(A.left * 50) : 0) : 0;
+    if (A && total > best) { best = total; try { localStorage.setItem(key, String(best)); } catch (e) {} }
     setTimeout(() => {
       if (!S || S !== volo) return;
       S.pausa = true; S.menu = true; const m = ov.querySelector("#vl-menu");
       const icon = won ? "🏁" : titolo === "SCHIANTO" ? "💥" : titolo === "EIETTATO" ? "🪂" : "⏱";
       m.innerHTML = '<div class="vl-card"><div class="vl-titolo"><span>' + icon + '</span><div><h2>' + titolo + '</h2><small>' + motivo + '</small></div></div>' +
-        '<table class="vl-tab"><tr><td>Porte attraversate</td><td>' + A.i + ' / ' + A.N + '</td></tr>' +
+        (A ? '<table class="vl-tab"><tr><td>Porte attraversate</td><td>' + A.i + ' / ' + A.N + '</td></tr>' +
         '<tr><td>Tempo di corsa</td><td>' + S.t.toFixed(1) + ' s</td></tr>' +
         '<tr><td>Tempo residuo</td><td>' + A.left.toFixed(1) + ' s</td></tr>' +
         '<tr><td><b>Punti</b></td><td><b>' + total + '</b></td></tr>' +
-        '<tr><td>Record</td><td>' + best + '</td></tr></table>' +
-        '<div class="vl-azioni"><button class="vl-go" id="vl-ancora">RIGIOCA ▶</button><button class="vl-sec" id="vl-menu-f">Cambia jet</button><button class="vl-sec" id="vl-esci3">Esci</button></div></div>';
+        '<tr><td>Record</td><td>' + best + '</td></tr></table>' : '<table class="vl-tab"><tr><td>Tempo di volo</td><td>' + (S.t / 60).toFixed(1) + ' min</td></tr></table>') +
+        '<div class="vl-azioni"><button class="vl-go" id="vl-ancora">' + (A ? 'RIGIOCA' : 'VOLA ANCORA') + ' ▶</button><button class="vl-sec" id="vl-menu-f">Cambia jet</button><button class="vl-sec" id="vl-esci3">Esci</button></div></div>';
       m.classList.remove("hidden");
       m.querySelector("#vl-ancora").onclick = () => { m.classList.add("hidden"); avvia(S.cfg); };
       m.querySelector("#vl-menu-f").onclick = () => { distruggiScena(); menuIniziale(); };
@@ -188,6 +203,8 @@ patch("  // ITALIA_NATIVE_END", helper + "  // ITALIA_NATIVE_END")
 patch("return italyAirframes.includes(id) && AEREI[id]?.nonArmato === true && !AEREI[id]?.drone;",
       "if (italyArcade) return arcadeJets().includes(id);\n    return italyAirframes.includes(id) && AEREI[id]?.nonArmato === true && !AEREI[id]?.drone;")
 patch("italyAirframes.find(italyAllowed)", "(italyArcade ? arcadeJets() : italyAirframes).find(italyAllowed)")
+patch('return {aereo, base:"ITALIA-CIV", nemici:0, sam:false, diff:"recluta",',
+      'return {aereo, base:"ITALIA-CIV", nemici:0, sam:false, diff:"recluta", ...(italyArcade ? {arcadeMode: arcadeRace(cfg) ? "race" : "fly"} : {}),')
 patch("partenza:cfg.partenza===\"pista\"?\"pista\":\"volo\",",
       "partenza:cfg.partenza===\"mont\"?\"mont\":cfg.partenza===\"pista\"&&!italyArcade?\"pista\":\"volo\",")
 
@@ -210,27 +227,37 @@ patch("const fuoco = !P.A.nonArmato && S.in.fuoco", "const fuoco = !P.A.nonArmat
 patch("ov.classList.toggle(\"vl-unarmed\",!!S.pl.A.nonArmato);", "ov.classList.toggle(\"vl-unarmed\",!!S.pl.A.nonArmato||!!italyScenario);")
 
 # --- menu texts -----------------------------------------------------------------------------
+patch('<h4>Partenza</h4>', '${italyArcade ? `<h4>Modalità</h4><div class="vl-opts">${opt("arcadeMode", [["fly", "Volo libero"], ["race", "Porte a tempo"]])}</div>` : ""}<h4>Partenza</h4>')
 patch("ov.classList.toggle(\"vl-italia\", !!italyScenario);",
       "ov.classList.toggle(\"vl-italia\", !!italyScenario); ov.classList.toggle(\"vl-arcade\", italyArcade);")
 patch("${italyScenario ? \"ITALIA HD\" : \"FREE FLIGHT\"}",
       "${italyArcade ? \"ITALIA ARCADE\" : italyScenario ? \"ITALIA HD\" : \"FREE FLIGHT\"}")
 patch("\"Volo libero · comandi e viste originali · scenario non armato\"",
-      "(italyArcade ? \"Corsa a tempo tra le porte · jet veloci senza armi · Roma e Italia\" : \"Volo libero · comandi e viste originali · scenario non armato\")")
+      "(italyArcade ? \"Volo libero immersivo · sfida a tempo opzionale · jet senza armi\" : \"Volo libero · comandi e viste originali · scenario non armato\")")
 patch(", [\"pista\", italyScenario ? \"Pista immaginaria\" : \"Sulla pista di Taccola\"]",
       ", ...(italyScenario ? [[\"mont\", \"In volo · Montebelluna\"]] : []), ...(italyArcade ? [] : [[\"pista\", italyScenario ? \"Pista immaginaria\" : \"Sulla pista di Taccola\"]])")
 patch("const carico = () => { const A = AEREI[p.aereo]||AEREI.F16;",
       "const carico = () => { const A = AEREI[p.aereo]||AEREI.F16;\n      if (italyArcade) { m.querySelector(\"#vl-carico\").textContent = A.nome + \" · SENZA ARMI · \" + A.gmax + \" G · spinta/peso \" + (A.Tab / (A.m * G)).toFixed(2); return; }")
 patch("function istruzioniHtml() {",
-      "function istruzioniHtml() {\n    if (italyArcade) return '<div class=\"vl-help\"><h4>Arcade · porte a tempo</h4><p>Attraversa le porte nell\\'ordine: la porta gialla è la prossima, ogni porta dà punti e +16 s. Il rombo giallo e la freccia ti indicano dove andare. Se il tempo finisce o ti schianti, la corsa termina. Comandi originali: frecce/WASD cloche · Q/E pedaliera · R/F manetta · V visuale · P/Esc pausa. Su mobile cloche e manetta originali.</p></div>';")
+      "function istruzioniHtml() {\n    if (italyArcade) return '<div class=\"vl-help\"><h4>Arcade · volo libero e sfide</h4><p>Volo libero: esplora senza cronometro, porte o punti. In modalità Porte a tempo: Attraversa le porte nell\\'ordine: la porta gialla è la prossima, ogni porta dà punti e +16 s. Il rombo giallo e la freccia ti indicano dove andare. Se il tempo finisce o ti schianti, la corsa termina. Comandi originali: frecce/WASD cloche · Q/E pedaliera · R/F manetta · V visuale · P/Esc pausa. Su mobile cloche e manetta originali.</p></div>';")
 
+# --- visual-only F16 cockpit, after the existing camera update ------------------------------
+patch("function aggiornaCamera(dt) {",
+      "function aggiornaCamera(dt) { if (S && S.cineCam) syncArcadeF16();")
+patch("function distruggiScena() {",
+      "function distruggiScena() { if (scene && window.CENTURION_COCKPIT) CENTURION_COCKPIT.disposeArcadeShell(scene);")
+patch("if (!cameraSequenza(dt)) aggiornaCameraBase(dt); scossaCamera(dt);",
+      "if (!cameraSequenza(dt)) aggiornaCameraBase(dt); scossaCamera(dt); syncArcadeF16();")
+patch("hasInterior:!!(p.obj && CENTURION_COCKPIT.inspect(p.obj,S.cfg.aereo)?.hasInterior)",
+      "hasInterior:arcadeF16View(italyArcade,S)||!!(p.obj && CENTURION_COCKPIT.inspect(p.obj,S.cfg.aereo)?.hasInterior)")
 # --- spawn, per-frame update, HUD, end screen -----------------------------------------------
 patch("P.M = 0; P.agl = 0; P.qbar = 0;", "if (italyScenario) italyStart(P);\n    P.M = 0; P.agl = 0; P.qbar = 0;")
 patch("creaGiocatore(); creaNemici(cfg.nemici || 0);", "creaGiocatore(); creaNemici(cfg.nemici || 0); arcadeBuild();")
 patch("S.t += dtR;", "S.t += dtR; arcadeTick(dtR);")
 patch("function disegnaHud() {", "function disegnaHud() { disegnaHudBase(); arcadeHud(); }\n  function disegnaHudBase() {")
-patch("function fineMissione(titolo, motivo) {", "function fineMissione(titolo, motivo) {\n    if (S && S.arc && !S.fine) return arcadeEnd(titolo, motivo);")
+patch("function fineMissione(titolo, motivo) {", "function fineMissione(titolo, motivo) {\n    if (S && italyArcade && !S.fine) return arcadeEnd(titolo, motivo);")
 patch("messaggio(cfg.ora === \"notte\" ? \"NOTTE · NVG: tasto N\" : italyScenario ? \"VOLO LIBERO · ROMA\"",
-      "messaggio(cfg.ora === \"notte\" ? \"NOTTE · NVG: tasto N\" : italyArcade ? \"VIA! ATTRAVERSA LE PORTE\" : italyScenario ? (cfg.partenza === \"mont\" ? \"VOLO LIBERO · MONTEBELLUNA\" : \"VOLO LIBERO · ROMA\")")
+      "messaggio(cfg.ora === \"notte\" ? \"NOTTE · NVG: tasto N\" : italyArcade ? (arcadeRace(cfg) ? \"VIA! ATTRAVERSA LE PORTE\" : \"VOLO LIBERO · ARCADE\") : italyScenario ? (cfg.partenza === \"mont\" ? \"VOLO LIBERO · MONTEBELLUNA\" : \"VOLO LIBERO · ROMA\")")
 
 p.write_text(s, encoding="utf-8")
-print("PASS: Italia Arcade gate race added; unarmed jets, original controls and cameras")
+print("PASS: Italia Arcade free flight + optional gate race; unarmed jets, original controls and cameras")
