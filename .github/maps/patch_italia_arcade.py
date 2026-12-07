@@ -176,7 +176,7 @@ helper = r'''
       g.save(); g.translate(ex, ey); g.rotate(ang); g.beginPath(); g.moveTo(r, 0); g.lineTo(-r * 0.7, r * 0.8); g.lineTo(-r * 0.7, -r * 0.8); g.closePath(); g.fill(); g.restore();
       g.textAlign = "center"; g.font = "700 " + (13 * sc) + "px Consolas, monospace"; g.fillText((A.dist / 1000).toFixed(1) + " km", ex, ey + (ey < cyy ? 34 : -26) * sc);
     }
-    arcadeMiniMap(A, S.pl, g, W, H, sc);
+    if(!window.CENTURION_ITALY_MINIMAP)arcadeMiniMap(A, S.pl, g, W, H, sc);
     g.restore();
   }
   function arcadeEnd(titolo, motivo) {
