@@ -23,7 +23,7 @@ patch(fleet,'''    UH60:{nome:"CENTURION UH-60 · elicottero",icona:"uh60-centur
       gmax:2.5,gneg:0,pmax:35,collectiveHover:.64,
       colpi:1200,cannone:"GAU-19/A .50 (ESSS)",carico:{AGM114:8}},
     MH6:{nome:"MH-6 Little Bird · volo ricreativo",icona:"mh6-centurion",
-      rotorcraft:true,nonArmato:true,noEject:true,
+      rotorcraft:true,nonArmato:true,noEject:true,arcadeInput:true,
       // Fictional arcade profile, not aircraft performance data.
       m:1000,fuel:100,S:20,span:8,length:9,height:3,gearHeight:1.4,
       Tmil:0,Tab:0,cd0:.04,k:.07,cla:3,astall:20,amax:18,

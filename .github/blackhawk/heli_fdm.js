@@ -28,6 +28,7 @@
       collective:Number(initial.collective??spec.collectiveHover??.64),
       rpm:Number(initial.rpm??1),
       rotorPhase:0,tailPhase:0,
+      arcadeAxes:[0,0,0],
       fuel:initial.fuel==null?Number(spec.fuel)||1650:Number(initial.fuel),
       time:0,last:null,mass:Number(spec.m)||9500,
       onGround:false,crashed:false,damage:null
@@ -39,10 +40,19 @@
     const rho=cl(Number(env.rho)||1.225,.18,1.4);
     const ground=Number.isFinite(env.ground)?env.ground:0;
     const agl=Math.max(0,s.r[1]-ground),gear=Number(spec.gearHeight)||1.85;
-    const command=cl(Number(input.collective??input.throttle??.64),0,1);
-    const cyclicX=cl(Number(input.roll)||0,-1,1);
-    const cyclicY=cl(Number(input.pitch)||0,-1,1);
-    const pedal=cl(Number(input.rudder)||0,-1,1);
+    const requestedCollective=Number(input.collective??input.throttle??.64);
+    const command=cl(Number.isFinite(requestedCollective)?requestedCollective:s.collective,0,1);
+    let cyclicX=cl(Number(input.roll)||0,-1,1);
+    let cyclicY=cl(Number(input.pitch)||0,-1,1);
+    let pedal=cl(Number(input.rudder)||0,-1,1);
+    // Fictional arcade input feel only: suppress tiny touch noise and sudden input jumps.
+    // Existing aerodynamics and other aircraft coefficients are unchanged.
+    if(spec.arcadeInput){
+      const shape=v=>Math.abs(v)<=.04?0:Math.sign(v)*(Math.abs(v)-.04)/.96;
+      const target=[cyclicX,cyclicY,pedal].map(shape), blend=1-Math.exp(-h/.14);
+      s.arcadeAxes=s.arcadeAxes.map((v,i)=>v+(target[i]-v)*blend);
+      [cyclicX,cyclicY,pedal]=s.arcadeAxes;
+    }
     s.collective+=(command-s.collective)*(1-Math.exp(-h/.8));
     const relative=sub(s.v,env.windWorld||[0,0,0]);
     const horizontal=Math.hypot(relative[0],relative[2]);
@@ -144,7 +154,7 @@
       nz:dot(force,upNew)/(mass*G),agl:Math.max(0,s.r[1]-ground),fuel:s.fuel};
   }
   function step(s,dt,input={},env={}){
-    if(!Number.isFinite(dt)||dt<=0)return s.last;
+    if(s.crashed||!Number.isFinite(dt)||dt<=0)return s.last;
     // Preserve impact status across substeps and all of the current frame.
     const total=cl(dt,0,.1),n=Math.max(1,Math.ceil(total/(1/120))),h=total/n;
     let hard=false,unsafe=false,impactSink=0,impactSpeed=0;

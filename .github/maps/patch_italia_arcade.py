@@ -63,6 +63,14 @@ helper = r'''
     const mont = S.cfg.partenza === "mont";
     if (!italyArcade && !mont) return;   // free flight from Rome keeps the original Italia HD start
     const site = italySite(), s0 = toXZ(site.c[0], site.c[1]);
+    // The fictional unarmed rotorcraft must not inherit fixed-wing arcade spawn speed.
+    const A = AEREI[S.cfg.aereo];
+    if(A?.rotorcraft && A.nonArmato){
+      P.pos = V3(s0.x, Math.max(site.alt,quotaSuolo(s0.x,s0.z)+120), s0.z);
+      P.vel = V3(0,0,0);
+      P.Q = quatDaAssetto(site.hdg,0,0); P.aTerra=false; P.carrello=true;
+      P.rotorSim=null; S.thr=A.collectiveHover; return;
+    }
     let hd = site.hdg, v = 250, alt = mont ? 2600 : site.alt;
     if (italyArcade && arcadeRace(S.cfg)) {
       const c0 = arcCourse()[0], g0 = toXZ(c0.lat, c0.lon);

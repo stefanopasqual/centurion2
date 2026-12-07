@@ -329,6 +329,9 @@ jobs:
           python3 .github/blackhawk/publish_uh60.py extracted/site
           cp .github/blackhawk/heli_fdm.js extracted/site/js/heli_fdm.js
           python3 .github/blackhawk/patch_rotor.py extracted/site
+          python3 .github/freeflight/patch_rotor_view.py extracted/site
+          node .github/freeflight/test_rotor_view.cjs extracted/site
+          node .github/freeflight/test_recreational_pilot.cjs
           node --check extracted/site/js/heli_fdm.js
           node --check extracted/site/js/volo.js
           node .github/blackhawk/test_heli.cjs
