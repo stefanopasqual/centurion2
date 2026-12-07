@@ -124,11 +124,16 @@ async function simulator(browser){
     await page.waitForTimeout(150);
     assert.equal(await page.evaluate(()=>APP.engine.t),stopped);
     result.checks.push('simulator transport and paused clock');
-    await page.locator('#btn-volo').click();
+    // The home hub deliberately hides the old top-bar Free Flight entry.
+    await page.locator('#topbar .brand').click();
+    await page.locator('#btn-volo-splash').click();
     await wait(page,()=>VOLO.attivo);
     await page.locator('#vl-indietro').click();
     await wait(page,()=>!VOLO.attivo);
-    result.checks.push('simulator-to-free-flight entry and return');
+    await page.locator('.role-btn[data-role="TRAINER"]').click();
+    await wait(page,()=>!document.getElementById('app').classList.contains('hidden'));
+    assert.equal(await page.evaluate(()=>APP.engine.t),stopped,'simulator clock changed during home navigation');
+    result.checks.push('simulator-to-home-to-free-flight navigation and return');
     assert.deepEqual(errors,[]);
     result.interactive='PASS';console.log('PASS SIMULATOR UI '+JSON.stringify(result));
   }catch(e){result.error=String(e);console.error('FAIL SIMULATOR UI '+JSON.stringify(result));}
