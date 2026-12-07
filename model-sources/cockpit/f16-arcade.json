@@ -1,0 +1,9 @@
+{
+  "title": "F-16 Block 50/52 + Cockpit_Progress_Preview",
+  "author": "rukh (https://sketchfab.com/rukh)",
+  "source": "https://sketchfab.com/3d-models/f-16-block-5052-cockpit-progress-preview-d4e750b685d14a7a977f83a99b41e979",
+  "license": "CC-BY-4.0",
+  "license_url": "http://creativecommons.org/licenses/by/4.0/",
+  "decorative": true,
+  "changes": "None to the GLB file; the game rotates, scales and re-lights it at runtime."
+}

@@ -15,3 +15,12 @@ Place the approved asset at:
 Record attribution and modifications; verify the license manually before committing. The staging check validates metadata format, not legal ownership or actual permission. Missing both files leaves the existing shell unchanged. Invalid or partial input stops the build. Runtime load failure leaves the existing shell in place.
 
 Run `python .github/cockpit/test_stage_arcade_asset.py`. A browser/mobile visual test with the actual asset and production build is mandatory before merging.
+
+## Installed asset
+
+`f16-arcade.glb` is the unmodified Sketchfab export "F-16 Block 50/52 + Cockpit_Progress_Preview"
+by rukh (CC BY 4.0, https://sketchfab.com/3d-models/f-16-block-5052-cockpit-progress-preview-d4e750b685d14a7a977f83a99b41e979):
+2,267,648 bytes, 170 meshes, 39,710 triangles, 10 embedded images, KHR_materials_specular.
+Source axes: nose toward -X, +Y up, about 0.5 units wide. `.github/cockpit/arcade_asset.js` rotates it
+to the engine (+Z forward), scales x2 to metres, places the pilot eye at the origin and swaps the PBR
+materials for dimmed unlit ones (the game scene has no environment map). The credit link is shown while it is in view.
