@@ -43,6 +43,7 @@ jobs:
           node .github/sonic/test_comfort_buffet.cjs
           node .github/freeflight/test_heli_arcade.cjs
           node .github/freeflight/test_rotor_view.cjs
+          node .github/freeflight/test_recreational_pilot.cjs
           python3 -m py_compile .github/freeflight/patch_rotor_view.py
           node --check .github/blackhawk/heli_fdm.js
           node --check .github/blackhawk/test_heli.cjs
