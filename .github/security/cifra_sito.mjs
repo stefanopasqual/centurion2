@@ -58,8 +58,8 @@ if (chiuso) {
   process.exit(0);
 }
 if (!password) {
-  console.log("::warning::SITE_PASSWORD non impostato: il sito resta in chiaro, aperto a chiunque abbia l'indirizzo. Imposta il segreto e rilancia il workflow per cifrarlo.");
-  process.exit(0);
+  console.error("::error::SITE_PASSWORD non impostato: pubblicazione bloccata per proteggere il sito.");
+  process.exit(1);
 }
 if (password.length < 10) { console.error("::error::SITE_PASSWORD troppo corta: servono almeno 10 caratteri."); process.exit(1); }
 
