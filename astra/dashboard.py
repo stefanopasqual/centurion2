@@ -75,6 +75,8 @@ class Dashboard:
             return "  ", "magenta"
         if msg.startswith("✎"):
             return "  ", "cyan"
+        if msg.startswith("⇄"):
+            return "  ", "bold cyan"
         if msg.startswith("✓"):
             return "  ", "bold green"
         if msg.startswith("✗"):

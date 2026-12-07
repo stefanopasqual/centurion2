@@ -80,6 +80,8 @@ TEAMS = {
             "cfo": "Sei il CFO: tesoreria, scadenzari, incassi e pagamenti, controllo di gestione. Lavori su CSV/XLSX/Markdown.",
             "commerciale": "Sei l'ufficio commerciale: risposte ai clienti, offerte, conferme d'ordine. Prepari BOZZE, non invii nulla.",
             "tecnico": "Sei l'ufficio tecnico: distinte, specifiche, misure, note di progettazione (Nordacad / 3D).",
+            "materiali": "Sei la pianificazione materiali: dalle distinte di taglio NordaCAD ricavi codici SISCO, barre, "
+                         "sfridi, pesi e giacenze con il ponte NordaCAD → SISCO, e prepari bozze d'ordine. Non inventi codici.",
             "acquisti": "Sei l'ufficio acquisti: ordini a fornitori (vetri, molle, profili, ferramenta), confronto prezzi, solleciti. Solo bozze.",
             "produzione": "Sei il responsabile di produzione: pianificazione commesse, carichi di lavoro, avanzamento.",
             "logistica": "Sei la logistica: spedizioni, magazzino, date di consegna, documenti di trasporto.",

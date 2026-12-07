@@ -63,6 +63,7 @@ Opzioni utili:
 | `--max-tasks 8` | numero massimo di compiti nel piano |
 | `--plan-only` | mostra il piano senza eseguirlo |
 | `--tui` | dashboard a riquadri come nel video |
+| `--dati ./dati` | attiva il ponte NordaCAD → SISCO per gli agenti |
 
 > **Sicurezza**: i worker eseguono comandi bash reali. Lancia ASTRA in un container, in una VM
 > o in una sessione cloud di Claude Code, non sul tuo computer di lavoro. Il repository deve
@@ -83,6 +84,44 @@ per compito.
 | `orchestrator.py` | ASTRA, Architetto, worker, revisori, Integratore, Collaudatore, memoria, costi, rapporto |
 | `teams.py` | modelli, prezzi, ruoli, revisori e collaudo di ogni squadra |
 | `dashboard.py` | interfaccia a riquadri (libreria `rich`) |
+| `ponte_sisco_nordacad.py` | ponte NordaCAD → SISCO: conversione codici, barre, giacenze, bozza d'ordine |
+
+## Ponte NordaCAD → SISCO
+
+`ponte_sisco_nordacad.py` collega i codici dei profili NordaCAD agli articoli del gestionale SISCO.
+**Lavora solo su file**: non si collega a SERVER2019 e non scrive nulla sul gestionale.
+
+File nella cartella dati (`--dati`):
+
+| File | Da dove | Obbligatorio |
+|---|---|---|
+| `nordacad_conversione_codici.csv` | NordaCAD (tabella di conversione con esito e controllo del peso) | sì |
+| `artico_lunghezze.csv` | SISCO, con `SISCO_lunghezze_profili.ps1` (sola lettura) | no: senza, niente barre né descrizioni |
+| `giacenze.csv` | esportazione giacenze SISCO (colonne codice + giacenza, nomi flessibili) | no: senza, niente controllo giacenze |
+
+Comandi, anche senza intelligenza artificiale (locali, nessun costo):
+
+```bash
+python ponte_sisco_nordacad.py --dati ./dati stato                          # copertura per serie
+python ponte_sisco_nordacad.py --dati ./dati converti A58_68 58428 --finitura GR
+python ponte_sisco_nordacad.py --dati ./dati cerca 58.428                   # anagrafica SISCO
+python ponte_sisco_nordacad.py --dati ./dati distinta C123.csv --finitura GR --lama 4
+```
+
+`distinta` legge un CSV di tagli (`serie;codice;lunghezza;quantita`, eventuale `finitura`), raggruppa per
+codice SISCO, calcola pezzi, metri, **barre e sfrido** (primo adattamento decrescente, con lo spessore lama),
+peso dall'area NordaCAD e **giacenza**, e scrive `C123_BOZZA_SISCO.csv` da controllare e caricare a mano.
+Ogni riga ha uno stato: `OK`, `CONTROLLARE` (con nota) o `DA VERIFICARE`. Diventa `DA VERIFICARE` quando
+l'abbinamento NordaCAD è RESPINTO, AMBIGUO o NON TROVATO, o quando manca la finitura: il codice non viene
+mai indovinato. Ciò che è dedotto è marcato `DEDOTTO`.
+
+**Dentro ASTRA**: con `--dati` gli agenti ricevono gli strumenti `ponte_converti`, `ponte_cerca` e
+`ponte_distinta`, e la squadra Nord-All ha il ruolo **materiali**. Esempio:
+
+```bash
+python orchestrator.py --repo ../memoria-nordall --team nordall --dati ./dati \
+    --goal "Prepara fabbisogno barre e bozza d'ordine SISCO per la commessa C123" --tui
+```
 
 ## Alternativa senza codice: Claude Code
 

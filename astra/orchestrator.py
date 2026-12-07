@@ -53,13 +53,65 @@ MEMORY_TOOL = {
         "additionalProperties": False,
     },
 }
+PONTE_TOOLS = [
+    {
+        "name": "ponte_converti",
+        "description": "Converte un codice profilo NordaCAD nel codice articolo SISCO (gestionale), usando la tabella di "
+                       "conversione di NordaCAD. Restituisce esito, candidati e note; non indovina mai un codice.",
+        "strict": True,
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "codice": {"type": "string", "description": "codice NordaCAD, es. 58428"},
+                "serie": {"type": "string", "description": "serie NordaCAD, es. A58_68 (vuoto se non nota)"},
+                "finitura": {"type": "string", "description": "prefisso di finitura SISCO, es. GR, BB, EV (vuoto se non nota)"},
+            },
+            "required": ["codice", "serie", "finitura"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "ponte_cerca",
+        "description": "Cerca nell'anagrafica SISCO esportata (sola lettura) per codice o descrizione.",
+        "strict": True,
+        "input_schema": {
+            "type": "object",
+            "properties": {"testo": {"type": "string"}},
+            "required": ["testo"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "ponte_distinta",
+        "description": "Trasforma una distinta di taglio NordaCAD (CSV con serie, codice, lunghezza, quantità) in righe "
+                       "SISCO: codici, pezzi, metri, barre, sfrido, peso, giacenza. Scrive accanto al file una BOZZA CSV "
+                       "da controllare: non carica nulla sul gestionale.",
+        "strict": True,
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "file": {"type": "string", "description": "percorso del CSV, relativo alla cartella di lavoro"},
+                "finitura": {"type": "string", "description": "prefisso di finitura SISCO (vuoto se è nella distinta)"},
+                "lama_mm": {"type": "number", "description": "spessore lama in mm; 0 se non noto"},
+            },
+            "required": ["file", "finitura", "lama_mm"],
+            "additionalProperties": False,
+        },
+    },
+]
+PONTE_RULES = """
+Ponte NordaCAD → SISCO (strumenti `ponte_converti`, `ponte_cerca`, `ponte_distinta`): lavora solo sulle
+esportazioni in sola lettura, non scrive sul gestionale. Usa questi strumenti per ogni codice SISCO: non
+dedurre codici a mano. Le righe con stato DA VERIFICARE o CONTROLLARE vanno riportate nel resoconto.
+"""
 MAX_TOOL_OUTPUT = 20_000   # caratteri di output bash rimandati al modello
 MAX_AGENT_TURNS = 40
 COMMAND_TIMEOUT = 180      # secondi per singolo comando bash
 
 client = anthropic.Anthropic()
 _print_lock = threading.Lock()
-DASH = None  # Dashboard attiva (opzione --tui)
+DASH = None   # Dashboard attiva (opzione --tui)
+PONTE = None  # Ponte NordaCAD → SISCO attivo (opzione --dati)
 
 
 def log(agent: str, msg: str) -> None:
@@ -194,6 +246,30 @@ def run_bash(cwd: Path, command: str) -> tuple[str, bool]:
     return f"[exit {out.returncode}]\n{text}", out.returncode != 0
 
 
+def ponte_tool(name: str, args: dict, cwd: Path) -> tuple[str, bool]:
+    """Esegue uno strumento del ponte NordaCAD → SISCO. Errori restituiti al modello, mai sollevati."""
+    from ponte_sisco_nordacad import scrivi_bozza
+    try:
+        if name == "ponte_converti":
+            return json.dumps(PONTE.converti(args["codice"], args.get("serie", ""), args.get("finitura", "")),
+                              ensure_ascii=False), False
+        if name == "ponte_cerca":
+            return json.dumps(PONTE.cerca(args["testo"]), ensure_ascii=False) or "[]", False
+        if name == "ponte_distinta":
+            path = (cwd / args["file"]).resolve()
+            if not path.is_relative_to(cwd.resolve()) or not path.exists():
+                return f"file non trovato nella cartella di lavoro: {args['file']}", True
+            righe = PONTE.distinta(PONTE.leggi_distinta(path), args.get("finitura", ""), float(args.get("lama_mm") or 0))
+            out = path.with_name(path.stem + "_BOZZA_SISCO.csv")
+            scrivi_bozza(righe, out)
+            ok = sum(1 for r in righe if r["stato"] == "OK")
+            return json.dumps({"bozza": str(out.relative_to(cwd.resolve())), "righe_pronte": ok,
+                               "righe_totali": len(righe), "righe": righe}, ensure_ascii=False)[:MAX_TOOL_OUTPUT], False
+    except Exception as e:
+        return f"errore del ponte: {e}", True
+    return f"strumento sconosciuto: {name}", True
+
+
 class Agent:
     """Un agente con la propria conversazione; usa `bash` nella sua cartella e la memoria condivisa."""
 
@@ -205,7 +281,8 @@ class Agent:
         for _ in range(MAX_AGENT_TURNS):
             response = call_model(
                 costs, self.name, self.model_key,
-                system=system, tools=[BASH_TOOL, MEMORY_TOOL], messages=self.messages,
+                system=system + (PONTE_RULES if PONTE else ""), messages=self.messages,
+                tools=[BASH_TOOL, MEMORY_TOOL] + (PONTE_TOOLS if PONTE else []),
                 output_config={"effort": "high"},
             )
             self.messages.append({"role": "assistant", "content": response.content})
@@ -227,6 +304,9 @@ class Agent:
                         content, is_error = "nota salvata", False
                     else:
                         content, is_error = memory.read(), False
+                elif block.name.startswith("ponte_"):
+                    content, is_error = ponte_tool(block.name, block.input, cwd)
+                    log(self.name, f"⇄ {block.name} {json.dumps(block.input, ensure_ascii=False)[:80]}")
                 elif block.input.get("restart"):
                     content, is_error = "shell riavviata", False
                 else:
@@ -273,6 +353,8 @@ def plan(goal: str, repo: Path, team: str, max_tasks: int, n_workers: int, costs
         f"branch git. Hai {n_workers} worker. Scomponi l'obiettivo in compiti il più possibile indipendenti "
         "(file diversi, poche dipendenze) così che si possano unire senza conflitti; usa le dipendenze solo quando "
         f"servono davvero. Al massimo {max_tasks} compiti. Ruoli disponibili:\n{_roles_text(team)}"
+        + ("\nI worker hanno il ponte NordaCAD → SISCO (conversione codici, anagrafica, distinta → bozza d'ordine)."
+           if PONTE else "")
     )
     draft = ask_structured(costs, "ASTRA", STAFF_MODELS["ASTRA"], system,
                            f"OBIETTIVO:\n{goal}\n\n{repo_overview(repo)}", Plan)
@@ -530,7 +612,14 @@ def main() -> None:
     ap.add_argument("--plan-only", action="store_true", help="mostra il piano senza eseguirlo")
     ap.add_argument("--no-check", action="store_true", help="salta il collaudo finale")
     ap.add_argument("--tui", action="store_true", help="dashboard a riquadri come nel Reel (richiede rich)")
+    ap.add_argument("--dati", type=Path, help="cartella dati del ponte NordaCAD → SISCO (attiva gli strumenti ponte_*)")
     args = ap.parse_args()
+
+    global PONTE
+    if args.dati:
+        from ponte_sisco_nordacad import Ponte
+        PONTE = Ponte(args.dati)
+        log("ASTRA", f"ponte NordaCAD → SISCO attivo · {PONTE.fonti()}")
 
     repo = args.repo.resolve()
     if git(repo, "status", "--porcelain").strip():
