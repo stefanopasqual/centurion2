@@ -5,6 +5,8 @@ on:
       - '.github/maps/italy_minimap.js'
       - '.github/maps/patch_italy_minimap.py'
       - '.github/maps/test_italy_minimap.cjs'
+      - '.github/maps/test_minimap_touch.cjs'
+      - '.github/maps/patch_italia_arcade.py'
       - '.github/workflows/verify-italy-minimap.yml'
   push:
     branches: [main]
@@ -12,12 +14,14 @@ on:
       - '.github/maps/italy_minimap.js'
       - '.github/maps/patch_italy_minimap.py'
       - '.github/maps/test_italy_minimap.cjs'
+      - '.github/maps/test_minimap_touch.cjs'
+      - '.github/maps/patch_italia_arcade.py'
       - '.github/workflows/verify-italy-minimap.yml'
 permissions:
   contents: read
 jobs:
   minimap:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - run: |
@@ -27,7 +31,16 @@ jobs:
           tmp=$(mktemp -d)
           mkdir -p "$tmp/js"
           printf '%s\n' '<html><head></head></html>' > "$tmp/index.html"
-          printf '%s\n' '// ITALIA_NATIVE_BEGIN' '// ITALIA_ARCADE_BEGIN' '  function aggiornaUi() {}' 'function distruggiScena() {}' > "$tmp/js/volo.js"
+          printf '%s\n' '// ITALIA_NATIVE_BEGIN' '// ITALIA_ARCADE_BEGIN' '  function disegnaHud() { disegnaHudBase(); arcadeHud(); }' 'function distruggiScena() {}' > "$tmp/js/volo.js"
           python3 .github/maps/patch_italy_minimap.py "$tmp"
           node --check "$tmp/js/volo.js"
           node .github/maps/test_italy_minimap.cjs "$tmp"
+          unzip -p CENTURION2_GITHUB_MOBILE.zip site/css/style.css > "$tmp/style.css"
+          test -s "$tmp/style.css"
+          echo "MINIMAP_FIXTURE=$tmp" >> "$GITHUB_ENV"
+      - name: Install Chromium
+        run: |
+          npm install --prefix .github/maps --no-save --ignore-scripts playwright@1.56.1
+          .github/maps/node_modules/.bin/playwright install --with-deps chromium
+      - name: Test map overlay with touch and mouse
+        run: node .github/maps/test_minimap_touch.cjs "$MINIMAP_FIXTURE"
