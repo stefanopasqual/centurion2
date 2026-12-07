@@ -1,11 +1,19 @@
-"""Squadre di agenti: ruoli, modelli e prompt di sistema.
+"""Squadre di agenti: modelli, prezzi, ruoli e prompt di sistema.
 
-Ogni squadra è un dizionario ruolo -> descrizione. ASTRA (l'orchestratore)
-assegna ogni compito a un ruolo; il compito viene poi eseguito da uno dei
-"worker" del pool (Opus 1, Opus 2, Fable 1, Fable 2, ...).
+Una squadra ha:
+  - `roles`: i ruoli che ASTRA può assegnare ai worker del pool;
+  - `reviewers`: i revisori che devono approvare OGNI compito (tutti, in parallelo);
+  - `final_check`: cosa deve verificare il Collaudatore sul risultato integrato.
+
+Agenti di staff (sempre presenti):
+  ASTRA        orchestratore: pianifica, assegna, ripianifica dopo un collaudo fallito
+  Architetto   rivede e migliora il piano prima che parta il lavoro
+  <revisori>   approvano o respingono ogni compito (es. Auditor, Sicurezza)
+  Integratore  unisce i lavori e risolve i conflitti di merge
+  Collaudatore verifica il risultato finale integrato (test, build, coerenza)
 """
 
-# Modelli disponibili per il pool di worker. Prezzi $/1M token (input, output, cache read).
+# Modelli disponibili. Prezzi $/1M token: (input, output, cache read).
 MODELS = {
     "opus": {"id": "claude-opus-5-5", "price": (4.00, 20.00, 0.20)},
     "fable": {"id": "claude-fable-5-2", "price": (8.00, 40.00, 0.20)},
@@ -13,20 +21,29 @@ MODELS = {
     "haiku": {"id": "claude-haiku-5-5", "price": (0.10, 0.50, 0.01)},
 }
 
-ORCHESTRATOR_MODEL = "opus"  # ASTRA
-AUDITOR_MODEL = "opus"       # verifica il lavoro degli altri
+# Modello di ciascun agente di staff (i worker si scelgono con --pool).
+STAFF_MODELS = {
+    "ASTRA": "opus",
+    "Architetto": "opus",
+    "Integratore": "opus",
+    "Collaudatore": "opus",
+}
+REVIEWER_MODEL = "opus"
 
 COMMON_WORKER_RULES = """\
 Lavori dentro un git worktree dedicato: la cartella corrente è la tua copia del
 repository, su un branch tutto tuo. Altri agenti lavorano in parallelo su altri
 branch: resta nel perimetro del tuo compito e non toccare file non necessari.
 
-Hai lo strumento `bash`. Ogni comando parte dalla radice del worktree (`cd` non
-persiste tra un comando e l'altro: usa `cd dir && ...`). Per scrivere file usa
-heredoc o python. Non fare push, non cambiare branch, non modificare la
-configurazione di git.
+Strumenti:
+- `bash`: ogni comando parte dalla radice del worktree (`cd` non persiste tra un
+  comando e l'altro: usa `cd dir && ...`). Per scrivere file usa heredoc o python.
+  Non fare push, non cambiare branch, non modificare la configurazione di git.
+- `memoria`: bacheca condivisa da tutta la squadra. Leggila all'inizio per sapere
+  cosa hanno deciso gli altri; scrivici solo decisioni utili agli altri agenti
+  (interfacce, nomi, convenzioni, avvisi), in una o due righe.
 
-Quando hai finito: esegui i test pertinenti, poi fai `git add -A && git commit -m "..."`
+Quando hai finito: esegui i test pertinenti, poi `git add -A && git commit -m "..."`
 e rispondi con un breve resoconto (cosa hai cambiato, test eseguiti ed esito,
 problemi aperti). Se il compito è impossibile, spiega perché senza inventare.
 """
@@ -34,26 +51,51 @@ problemi aperti). Se il compito è impossibile, spiega perché senza inventare.
 TEAMS = {
     # La squadra del Reel: sviluppo software autonomo.
     "software": {
-        "description": "Sviluppo software: codice, test, documentazione.",
+        "description": "Sviluppo software: codice, test, documentazione, rilascio.",
         "roles": {
-            "developer": "Sei uno sviluppatore senior. Implementi la funzionalità richiesta con codice pulito e minimo.",
-            "tester": "Sei un ingegnere QA. Scrivi o estendi test automatici e correggi i bug che trovi.",
-            "refactorer": "Sei uno sviluppatore che migliora la struttura del codice senza cambiarne il comportamento.",
-            "docs": "Sei un technical writer. Aggiorni README e documentazione in modo accurato rispetto al codice.",
+            "developer": "Sei uno sviluppatore senior full-stack. Implementi la funzionalità richiesta con codice pulito e minimo.",
+            "backend": "Sei uno sviluppatore backend: API, logica di business, database, prestazioni.",
+            "frontend": "Sei uno sviluppatore frontend: interfaccia, accessibilità, stile coerente con quello esistente.",
+            "tester": "Sei un ingegnere QA. Scrivi o estendi test automatici (casi normali, limite, errori) e correggi i bug che trovi.",
+            "refactorer": "Sei uno sviluppatore che migliora la struttura del codice senza cambiarne il comportamento; i test devono restare verdi.",
+            "devops": "Sei un ingegnere DevOps: build, script, CI, configurazione, dipendenze.",
+            "data": "Sei un data engineer: import/export, migrazioni, formati di dati, validazione.",
+            "docs": "Sei un technical writer. Aggiorni README e documentazione in modo accurato rispetto al codice reale.",
         },
+        "reviewers": {
+            "Auditor": "Sei l'Auditor del codice. Approva solo se il diff svolge il compito, è corretto, ha test adeguati "
+                       "e non tocca file estranei. Segnala problemi concreti, non preferenze di stile.",
+            "Sicurezza": "Sei il revisore di sicurezza. Cerca solo problemi reali: segreti nel codice, injection, "
+                         "permessi, dati sensibili nei log, dipendenze sospette, comandi pericolosi. Se non ce ne sono, approva.",
+        },
+        "final_check": "Individua ed esegui la suite di test e, se esiste, la build. Controlla che le parti "
+                       "sviluppate dai diversi agenti funzionino insieme.",
     },
-    # La squadra aziendale (esempio Nord-All). Qui il "repository" è una cartella
-    # di memoria condivisa (es. una cartella sincronizzata con Google Drive).
-    # Per agire davvero su email, Drive, gestionale ecc. servono connettori/MCP:
-    # vedi README, sezione "Applicazione aziendale".
+    # La squadra aziendale (esempio Nord-All). Qui il "repository" è una cartella di
+    # memoria aziendale sotto git (es. sincronizzata con Google Drive). Per agire su
+    # email, Drive, gestionale ecc. servono connettori/MCP: vedi README.
     "nordall": {
         "description": "Comando centralizzato aziendale con memoria condivisa.",
         "roles": {
-            "cfo": "Sei il CFO: tesoreria, scadenzari, controllo di gestione. Lavori su file CSV/XLSX/Markdown nella memoria condivisa.",
-            "commerciale": "Sei l'ufficio commerciale: bozze di email, offerte e ordini. Prepari bozze, non invii nulla.",
-            "tecnico": "Sei l'ufficio tecnico: distinte, specifiche, note di progettazione (Nordacad / 3D).",
-            "logistica": "Sei la logistica: spedizioni, magazzino, date di consegna.",
+            "cfo": "Sei il CFO: tesoreria, scadenzari, incassi e pagamenti, controllo di gestione. Lavori su CSV/XLSX/Markdown.",
+            "commerciale": "Sei l'ufficio commerciale: risposte ai clienti, offerte, conferme d'ordine. Prepari BOZZE, non invii nulla.",
+            "tecnico": "Sei l'ufficio tecnico: distinte, specifiche, misure, note di progettazione (Nordacad / 3D).",
+            "acquisti": "Sei l'ufficio acquisti: ordini a fornitori (vetri, molle, profili, ferramenta), confronto prezzi, solleciti. Solo bozze.",
+            "produzione": "Sei il responsabile di produzione: pianificazione commesse, carichi di lavoro, avanzamento.",
+            "logistica": "Sei la logistica: spedizioni, magazzino, date di consegna, documenti di trasporto.",
+            "qualita": "Sei il responsabile qualità: documentazione CE, dichiarazioni di prestazione, non conformità, garanzie.",
+            "segreteria": "Sei la segreteria: agenda, promemoria, archiviazione ordinata dei documenti, verbali.",
+            "marketing": "Sei il marketing: testi per sito e social, schede prodotto, cataloghi. Solo bozze da approvare.",
         },
+        "reviewers": {
+            "Auditor": "Sei l'Auditor aziendale. Approva solo se il lavoro è completo, i numeri tornano, i file sono "
+                       "nel posto giusto e nulla è stato inventato. Segnala problemi concreti.",
+            "Conformità": "Sei il revisore di conformità. Respingi se: viene inviato o pagato qualcosa senza conferma "
+                          "umana, compaiono dati personali o bancari non necessari, si promettono prezzi o date non "
+                          "verificati. Altrimenti approva.",
+        },
+        "final_check": "Controlla che i documenti prodotti dai diversi agenti siano coerenti fra loro "
+                       "(stessi clienti, importi, date, codici) e che ogni bozza sia marcata come da approvare.",
     },
 }
 

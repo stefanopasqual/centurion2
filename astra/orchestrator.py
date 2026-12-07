@@ -1,25 +1,29 @@
 #!/usr/bin/env python3
 """ASTRA — orchestratore multi-agente su Claude API.
 
-Flusso:
-  1. ASTRA (Opus) legge il repository e scompone l'obiettivo in compiti.
-  2. Ogni compito va a un worker del pool (Opus 1, Opus 2, Fable 1, Fable 2...),
-     che lavora in parallelo nel proprio git worktree con lo strumento bash.
-  3. L'Auditor rivede il diff di ogni compito; se boccia, il worker corregge (1 giro).
-  4. Ogni branch approvato viene unito subito in `astra/integration`;
-     i compiti che ne dipendono partono da lì.
-  5. Il costo totale in dollari è tracciato e limitato da --budget.
+Squadra:
+  ASTRA         orchestratore: scompone l'obiettivo, assegna, ripianifica
+  Architetto    rivede il piano prima dell'esecuzione
+  Worker        pool parallelo (Opus 1, Opus 2, Fable 1, Fable 2, Sonnet 1, ...),
+                ciascuno nel proprio git worktree con `bash` e `memoria` condivisa
+  Revisori      (es. Auditor + Sicurezza) approvano ogni compito, in parallelo
+  Integratore   unisce i lavori approvati e risolve i conflitti di merge
+  Collaudatore  verifica il risultato integrato; se fallisce, ASTRA crea compiti
+                di correzione e si ripete (fino a --rounds giri)
 
-ATTENZIONE: i worker eseguono comandi bash veri sulla tua macchina.
-Lancialo in un container o in una VM, mai sul tuo computer principale.
+Il risultato è nel branch `astra/integration`; il branch corrente non viene
+toccato e nulla viene pushato. Costo tracciato per agente e limitato da --budget.
+
+ATTENZIONE: gli agenti eseguono comandi bash veri. Usa un container o una VM.
 
 Esempio:
   python orchestrator.py --repo ../mio-progetto --goal "Aggiungi l'export CSV con test" \
-      --pool opus:2,fable:2 --budget 20
+      --pool opus:2,fable:2,sonnet:2 --budget 30 --tui
 """
 from __future__ import annotations
 
 import argparse
+import json
 import subprocess
 import sys
 import threading
@@ -30,12 +34,27 @@ from pathlib import Path
 import anthropic
 from pydantic import BaseModel, Field
 
-from teams import AUDITOR_MODEL, MODELS, ORCHESTRATOR_MODEL, TEAMS, worker_system_prompt
+from teams import MODELS, REVIEWER_MODEL, STAFF_MODELS, TEAMS, worker_system_prompt
 
 FALLBACK_BETA = "server-side-fallback-2026-07-01"
 BASH_TOOL = {"type": "bash_20250124", "name": "bash"}
+MEMORY_TOOL = {
+    "name": "memoria",
+    "description": "Bacheca condivisa da tutti gli agenti della squadra. "
+                   "action='leggi' restituisce tutte le note; action='scrivi' aggiunge `testo` come nuova nota.",
+    "strict": True,
+    "input_schema": {
+        "type": "object",
+        "properties": {
+            "action": {"type": "string", "enum": ["leggi", "scrivi"]},
+            "testo": {"type": "string", "description": "la nota da aggiungere (vuoto per 'leggi')"},
+        },
+        "required": ["action", "testo"],
+        "additionalProperties": False,
+    },
+}
 MAX_TOOL_OUTPUT = 20_000   # caratteri di output bash rimandati al modello
-MAX_WORKER_TURNS = 40
+MAX_AGENT_TURNS = 40
 COMMAND_TIMEOUT = 180      # secondi per singolo comando bash
 
 client = anthropic.Anthropic()
@@ -48,10 +67,10 @@ def log(agent: str, msg: str) -> None:
         DASH.event(agent, msg)
         return
     with _print_lock:
-        print(f"[{time.strftime('%H:%M:%S')}] {agent:<9} | {msg}", flush=True)
+        print(f"[{time.strftime('%H:%M:%S')}] {agent:<12} | {msg}", flush=True)
 
 
-# --------------------------------------------------------------------------- costi
+# =========================================================================== costi
 class BudgetExceeded(RuntimeError):
     pass
 
@@ -70,7 +89,7 @@ class CostTracker:
         if self.total >= self.budget:
             raise BudgetExceeded(f"budget di ${self.budget:.2f} raggiunto")
 
-    def add(self, agent: str, model_key: str, usage) -> float:
+    def add(self, agent: str, model_key: str, usage) -> None:
         p_in, p_out, p_cache = MODELS[model_key]["price"]
         cost = (
             (usage.input_tokens or 0) * p_in
@@ -80,33 +99,72 @@ class CostTracker:
         ) / 1_000_000
         with self._lock:
             self.by_agent[agent] = self.by_agent.get(agent, 0.0) + cost
-        return cost
 
 
-# --------------------------------------------------------------------------- chiamate al modello
+# =========================================================================== memoria condivisa
+class SharedMemory:
+    """Bacheca comune a tutti gli agenti (file Markdown fuori dal repository)."""
+
+    def __init__(self, path: Path):
+        self.path = path
+        self._lock = threading.Lock()
+        if not path.exists():
+            path.write_text("# Memoria condivisa ASTRA\n\n")
+
+    def read(self) -> str:
+        with self._lock:
+            return self.path.read_text()
+
+    def write(self, agent: str, text: str) -> None:
+        with self._lock, self.path.open("a") as f:
+            f.write(f"- [{time.strftime('%H:%M')}] **{agent}**: {text.strip()}\n")
+
+
+# =========================================================================== chiamate al modello
+def _thinking(model_key: str) -> dict:
+    # Fable ha il ragionamento sempre attivo: il parametro `thinking` va omesso.
+    return {} if model_key == "fable" else {"thinking": {"type": "adaptive"}}
+
+
 def call_model(costs: CostTracker, agent: str, model_key: str, **kwargs):
-    """Una chiamata Messages API con fallback lato server, caching automatico e conteggio costi."""
+    """Chiamata Messages API con fallback lato server, caching automatico e conteggio costi."""
     costs.check()
-    params = dict(
+    response = client.beta.messages.create(
         model=MODELS[model_key]["id"],
         max_tokens=16000,
         cache_control={"type": "ephemeral"},
         betas=[FALLBACK_BETA],
         fallbacks="default",
+        **_thinking(model_key),
         **kwargs,
     )
-    if model_key != "fable":  # Fable ha il ragionamento sempre attivo: il parametro va omesso
-        params.setdefault("thinking", {"type": "adaptive"})
-    response = client.beta.messages.create(**params)
     costs.add(agent, model_key, response.usage)
     return response
+
+
+def ask_structured(costs: CostTracker, agent: str, model_key: str, system: str, prompt: str, schema):
+    """Risposta strutturata e validata (pydantic) da un agente senza strumenti."""
+    costs.check()
+    response = client.messages.parse(
+        model=MODELS[model_key]["id"],
+        max_tokens=16000,
+        output_config={"effort": "high"},
+        **_thinking(model_key),
+        system=system,
+        messages=[{"role": "user", "content": prompt}],
+        output_format=schema,
+    )
+    costs.add(agent, model_key, response.usage)
+    if response.stop_reason == "refusal" or response.parsed_output is None:
+        raise RuntimeError(f"{agent}: nessuna risposta valida (stop_reason={response.stop_reason})")
+    return response.parsed_output
 
 
 def text_of(response) -> str:
     return "\n".join(b.text for b in response.content if b.type == "text").strip()
 
 
-# --------------------------------------------------------------------------- git
+# =========================================================================== git
 def git(repo: Path, *args: str, check: bool = True) -> str:
     out = subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True)
     if check and out.returncode != 0:
@@ -122,50 +180,7 @@ def repo_overview(repo: Path) -> str:
     return f"FILE TRACCIATI:\n{listing}\n\nREADME:\n{head}"
 
 
-# --------------------------------------------------------------------------- 1. pianificazione (ASTRA)
-class Task(BaseModel):
-    id: str = Field(description="identificativo breve, minuscolo, con trattini, es. 'csv-export'")
-    title: str
-    role: str = Field(description="uno dei ruoli disponibili della squadra")
-    instructions: str = Field(description="istruzioni complete e autosufficienti per il worker")
-    depends_on: list[str] = Field(default_factory=list, description="id dei compiti da completare prima")
-
-
-class Plan(BaseModel):
-    summary: str
-    tasks: list[Task]
-
-
-def plan(goal: str, repo: Path, team: str, max_tasks: int, costs: CostTracker) -> Plan:
-    roles = "\n".join(f"- {r}: {d}" for r, d in TEAMS[team]["roles"].items())
-    system = (
-        "Sei ASTRA, l'orchestratore di una squadra di agenti AI che lavorano in parallelo, "
-        "ciascuno sul proprio branch git. Scomponi l'obiettivo in compiti indipendenti il più possibile "
-        "(file diversi, poche dipendenze) così che si possano unire senza conflitti. "
-        f"Al massimo {max_tasks} compiti. Ruoli disponibili:\n{roles}"
-    )
-    costs.check()
-    response = client.messages.parse(
-        model=MODELS[ORCHESTRATOR_MODEL]["id"],
-        max_tokens=16000,
-        thinking={"type": "adaptive"},
-        output_config={"effort": "high"},
-        system=system,
-        messages=[{"role": "user", "content": f"OBIETTIVO:\n{goal}\n\n{repo_overview(repo)}"}],
-        output_format=Plan,
-    )
-    costs.add("ASTRA", ORCHESTRATOR_MODEL, response.usage)
-    if response.stop_reason == "refusal" or response.parsed_output is None:
-        raise RuntimeError(f"ASTRA non ha prodotto un piano (stop_reason={response.stop_reason})")
-    result = response.parsed_output
-    valid_roles = TEAMS[team]["roles"]
-    for t in result.tasks:
-        if t.role not in valid_roles:
-            t.role = next(iter(valid_roles))
-    return result
-
-
-# --------------------------------------------------------------------------- 2. worker
+# =========================================================================== agente con strumenti
 def run_bash(cwd: Path, command: str) -> tuple[str, bool]:
     try:
         out = subprocess.run(
@@ -179,195 +194,250 @@ def run_bash(cwd: Path, command: str) -> tuple[str, bool]:
     return f"[exit {out.returncode}]\n{text}", out.returncode != 0
 
 
-class Worker:
+class Agent:
+    """Un agente con la propria conversazione; usa `bash` nella sua cartella e la memoria condivisa."""
+
     def __init__(self, name: str, model_key: str):
         self.name, self.model_key = name, model_key
         self.messages: list = []
 
+    def run(self, system: str, cwd: Path, memory: SharedMemory, costs: CostTracker, done_mark: str = "✓") -> str:
+        for _ in range(MAX_AGENT_TURNS):
+            response = call_model(
+                costs, self.name, self.model_key,
+                system=system, tools=[BASH_TOOL, MEMORY_TOOL], messages=self.messages,
+                output_config={"effort": "high"},
+            )
+            self.messages.append({"role": "assistant", "content": response.content})
+            if response.stop_reason == "refusal":
+                log(self.name, "✗ richiesta rifiutata dal modello")
+                return "RIFIUTATO dal modello."
+            if response.stop_reason != "tool_use":
+                report = text_of(response)
+                log(self.name, f"{done_mark} {report.splitlines()[0][:100]}" if report else f"{done_mark} fatto")
+                return report
+            results = []
+            for block in response.content:
+                if block.type != "tool_use":
+                    continue
+                if block.name == "memoria":
+                    if block.input.get("action") == "scrivi" and block.input.get("testo", "").strip():
+                        memory.write(self.name, block.input["testo"])
+                        log(self.name, f"✎ {block.input['testo'][:90]}")
+                        content, is_error = "nota salvata", False
+                    else:
+                        content, is_error = memory.read(), False
+                elif block.input.get("restart"):
+                    content, is_error = "shell riavviata", False
+                else:
+                    cmd = block.input.get("command", "")
+                    log(self.name, f"$ {cmd.splitlines()[0][:100] if cmd else ''}")
+                    content, is_error = run_bash(cwd, cmd)
+                results.append({"type": "tool_result", "tool_use_id": block.id, "content": content, "is_error": is_error})
+            self.messages.append({"role": "user", "content": results})
+        return f"Interrotto dopo {MAX_AGENT_TURNS} turni."
 
-def worker_loop(worker: Worker, team: str, task: Task, cwd: Path, costs: CostTracker) -> str:
-    """Ciclo agentico manuale: il modello chiama bash finché non ha finito."""
-    system = worker_system_prompt(team, task.role)
-    for _ in range(MAX_WORKER_TURNS):
-        response = call_model(
-            costs, worker.name, worker.model_key,
-            system=system, tools=[BASH_TOOL], messages=worker.messages,
-            output_config={"effort": "high"},
-        )
-        worker.messages.append({"role": "assistant", "content": response.content})
-        if response.stop_reason == "refusal":
-            return "RIFIUTATO dal modello."
-        if response.stop_reason != "tool_use":
-            report = text_of(response)
-            log(worker.name, f"✓ {report.splitlines()[0][:100]}" if report else "✓ fatto")
-            return report
-        results = []
-        for block in response.content:
-            if block.type != "tool_use":
-                continue
-            if block.input.get("restart"):
-                content, is_error = "shell riavviata", False
-            else:
-                cmd = block.input.get("command", "")
-                log(worker.name, f"$ {cmd.splitlines()[0][:100] if cmd else ''}")
-                content, is_error = run_bash(cwd, cmd)
-            results.append({"type": "tool_result", "tool_use_id": block.id, "content": content, "is_error": is_error})
-        worker.messages.append({"role": "user", "content": results})
-    return f"Interrotto dopo {MAX_WORKER_TURNS} turni."
+
+# =========================================================================== pianificazione
+class Task(BaseModel):
+    id: str = Field(description="identificativo breve, minuscolo, con trattini, es. 'csv-export'")
+    title: str
+    role: str = Field(description="uno dei ruoli disponibili della squadra")
+    instructions: str = Field(description="istruzioni complete e autosufficienti per il worker")
+    depends_on: list[str] = Field(default_factory=list, description="id dei compiti da completare prima")
 
 
-# --------------------------------------------------------------------------- 3. auditor
+class Plan(BaseModel):
+    summary: str
+    tasks: list[Task]
+
+
+def _roles_text(team: str) -> str:
+    return "\n".join(f"- {r}: {d}" for r, d in TEAMS[team]["roles"].items())
+
+
+def _fix_roles(p: Plan, team: str, prefix: str = "") -> Plan:
+    valid = TEAMS[team]["roles"]
+    ids = {t.id: f"{prefix}{t.id}" for t in p.tasks}
+    for t in p.tasks:
+        if t.role not in valid:
+            t.role = next(iter(valid))
+        t.id = ids[t.id]
+        t.depends_on = [ids[d] for d in t.depends_on if d in ids]
+    return p
+
+
+def plan(goal: str, repo: Path, team: str, max_tasks: int, n_workers: int, costs: CostTracker) -> Plan:
+    system = (
+        "Sei ASTRA, l'orchestratore di una squadra di agenti AI che lavorano in parallelo, ciascuno sul proprio "
+        f"branch git. Hai {n_workers} worker. Scomponi l'obiettivo in compiti il più possibile indipendenti "
+        "(file diversi, poche dipendenze) così che si possano unire senza conflitti; usa le dipendenze solo quando "
+        f"servono davvero. Al massimo {max_tasks} compiti. Ruoli disponibili:\n{_roles_text(team)}"
+    )
+    draft = ask_structured(costs, "ASTRA", STAFF_MODELS["ASTRA"], system,
+                           f"OBIETTIVO:\n{goal}\n\n{repo_overview(repo)}", Plan)
+    log("ASTRA", f"bozza: {len(draft.tasks)} compiti → all'Architetto")
+    review_system = (
+        "Sei l'Architetto. Ricevi la bozza di piano di ASTRA e restituisci il piano definitivo. Correggi: compiti "
+        "che toccano gli stessi file in parallelo (rischio conflitti), dipendenze mancanti o inutili, istruzioni vaghe, "
+        "test mancanti, ruoli sbagliati. Non aggiungere lavoro fuori dall'obiettivo. "
+        f"Al massimo {max_tasks} compiti. Ruoli disponibili:\n{_roles_text(team)}"
+    )
+    final = ask_structured(costs, "Architetto", STAFF_MODELS["Architetto"], review_system,
+                           f"OBIETTIVO:\n{goal}\n\nBOZZA DI ASTRA:\n{draft.model_dump_json(indent=2)}\n\n{repo_overview(repo)}",
+                           Plan)
+    log("Architetto", f"✓ piano definitivo: {len(final.tasks)} compiti")
+    return _fix_roles(final, team)
+
+
+def replan(goal: str, team: str, problems: str, round_no: int, max_tasks: int, integ_path: Path, costs: CostTracker) -> Plan:
+    system = (
+        "Sei ASTRA. Il collaudo del lavoro integrato è fallito. Crea solo i compiti di correzione necessari, "
+        f"precisi e autosufficienti (al massimo {max_tasks}). Ruoli disponibili:\n{_roles_text(team)}"
+    )
+    p = ask_structured(costs, "ASTRA", STAFF_MODELS["ASTRA"], system,
+                       f"OBIETTIVO:\n{goal}\n\nPROBLEMI DEL COLLAUDO:\n{problems}\n\n{repo_overview(integ_path)}", Plan)
+    return _fix_roles(p, team, prefix=f"fix{round_no}-")
+
+
+# =========================================================================== revisione
 class Verdict(BaseModel):
     approved: bool
     issues: list[str] = Field(default_factory=list, description="problemi concreti da correggere")
 
 
-def audit(task: Task, report: str, diff: str, costs: CostTracker) -> Verdict:
+def review(task: Task, report: str, diff: str, team: str, costs: CostTracker) -> list[tuple[str, Verdict]]:
+    """Tutti i revisori della squadra, in parallelo. Ognuno deve approvare."""
     if not diff.strip():
-        return Verdict(approved=False, issues=["Nessuna modifica committata sul branch."])
-    costs.check()
-    response = client.messages.parse(
-        model=MODELS[AUDITOR_MODEL]["id"],
-        max_tokens=16000,
-        thinking={"type": "adaptive"},
-        output_config={"effort": "high"},
-        system=(
-            "Sei l'Auditor: verifichi il lavoro degli altri agenti. Approva solo se il diff svolge il compito, "
-            "non rompe nulla di evidente e non tocca file estranei. Segnala problemi concreti, non preferenze di stile."
-        ),
-        messages=[{"role": "user", "content": (
-            f"COMPITO: {task.title}\n{task.instructions}\n\nRESOCONTO DEL WORKER:\n{report}\n\n"
-            f"DIFF:\n{diff[:150_000]}"
-        )}],
-        output_format=Verdict,
-    )
-    costs.add("Auditor", AUDITOR_MODEL, response.usage)
-    return response.parsed_output or Verdict(approved=False, issues=["L'Auditor non ha risposto."])
+        return [("Auditor", Verdict(approved=False, issues=["Nessuna modifica committata sul branch."]))]
+    prompt = (f"COMPITO: {task.title}\n{task.instructions}\n\nRESOCONTO DEL WORKER:\n{report}\n\n"
+              f"DIFF:\n{diff[:150_000]}")
+    reviewers = TEAMS[team]["reviewers"]
+    with ThreadPoolExecutor(max_workers=len(reviewers)) as ex:
+        futs = {name: ex.submit(ask_structured, costs, name, REVIEWER_MODEL, system, prompt, Verdict)
+                for name, system in reviewers.items()}
+    verdicts = []
+    for name, fut in futs.items():
+        try:
+            v = fut.result()
+        except BudgetExceeded:
+            raise
+        except Exception as e:  # una risposta non valida conta come bocciatura
+            v = Verdict(approved=False, issues=[f"{name} non ha risposto: {e}"])
+        log(name, f"{'✓ approvato' if v.approved else '✗ ' + '; '.join(v.issues)[:150]}: {task.id}")
+        verdicts.append((name, v))
+    return verdicts
 
 
-# --------------------------------------------------------------------------- esecuzione di un compito
-def execute(task: Task, worker: Worker, repo: Path, base: str, team: str, costs: CostTracker, wt_root: Path) -> dict:
+# =========================================================================== esecuzione di un compito
+def execute(task: Task, worker: Agent, repo: Path, base: str, team: str, costs: CostTracker,
+            wt_root: Path, memory: SharedMemory) -> dict:
     branch, cwd = f"astra/{task.id}", wt_root / task.id
-    git(repo, "worktree", "add", "-B", branch, str(cwd), base)
-    log(worker.name, f"▶ {task.title}  ({task.role}, branch {branch})")
+    git(repo, "worktree", "add", "-f", "-B", branch, str(cwd), base)
+    log(worker.name, f"▶ {task.title}  ({task.role})")
     worker.messages = [{"role": "user", "content": f"COMPITO: {task.title}\n\n{task.instructions}"}]
+    system = worker_system_prompt(team, task.role)
+    result = {"task": task, "worker": worker.name, "branch": branch, "approved": False, "issues": [], "report": ""}
     try:
-        report = worker_loop(worker, team, task, cwd, costs)
+        result["report"] = worker.run(system, cwd, memory, costs)
         for attempt in range(2):
-            diff = git(repo, "diff", f"{base}...{branch}")
-            verdict = audit(task, report, diff, costs)
-            if verdict.approved or attempt == 1:
+            verdicts = review(task, result["report"], git(repo, "diff", f"{base}...{branch}"), team, costs)
+            result["issues"] = [f"{n}: {i}" for n, v in verdicts if not v.approved for i in v.issues]
+            result["approved"] = all(v.approved for _, v in verdicts)
+            if result["approved"] or attempt == 1:
                 break
-            log("Auditor", f"✗ {task.id}: {'; '.join(verdict.issues)[:200]}")
             worker.messages.append({"role": "user", "content":
-                "L'Auditor ha respinto il lavoro. Correggi questi punti e committa di nuovo:\n- "
-                + "\n- ".join(verdict.issues)})
-            report = worker_loop(worker, team, task, cwd, costs)
-        log("Auditor", f"{'✓ approvato' if verdict.approved else '✗ respinto'}: {task.id}")
-        return {"task": task, "worker": worker.name, "branch": branch, "approved": verdict.approved,
-                "issues": verdict.issues, "report": report}
+                "I revisori hanno respinto il lavoro. Correggi questi punti e committa di nuovo:\n- "
+                + "\n- ".join(result["issues"])})
+            result["report"] = worker.run(system, cwd, memory, costs)
     except BudgetExceeded as e:
-        return {"task": task, "worker": worker.name, "branch": branch, "approved": False, "issues": [str(e)], "report": ""}
+        result["issues"].append(str(e))
+    except Exception as e:  # un errore in un compito non deve fermare gli altri
+        result["issues"].append(f"errore: {e}")
+        log(worker.name, f"✗ errore: {e}")
     finally:
         git(repo, "worktree", "remove", "--force", str(cwd), check=False)
+    return result
 
 
-def make_pool(spec: str) -> list[Worker]:
-    pool = []
-    for part in spec.split(","):
-        key, _, n = part.partition(":")
-        key = key.strip()
-        if key not in MODELS:
-            sys.exit(f"Modello sconosciuto nel pool: {key} (disponibili: {', '.join(MODELS)})")
-        pool += [Worker(f"{key.capitalize()} {i + 1}", key) for i in range(int(n or 1))]
-    return pool
-
-
-# --------------------------------------------------------------------------- main
-def main() -> None:
-    ap = argparse.ArgumentParser(description="ASTRA — orchestratore multi-agente")
-    ap.add_argument("--repo", required=True, type=Path)
-    ap.add_argument("--goal", required=True)
-    ap.add_argument("--team", default="software", choices=list(TEAMS))
-    ap.add_argument("--pool", default="opus:2,fable:2", help="es. opus:2,fable:2 oppure sonnet:4")
-    ap.add_argument("--budget", type=float, default=20.0, help="tetto di spesa in dollari")
-    ap.add_argument("--max-tasks", type=int, default=6)
-    ap.add_argument("--plan-only", action="store_true", help="mostra il piano senza eseguirlo")
-    ap.add_argument("--tui", action="store_true", help="dashboard a riquadri come nel Reel (richiede rich)")
-    args = ap.parse_args()
-
-    repo = args.repo.resolve()
-    if git(repo, "status", "--porcelain").strip():
-        sys.exit("Il repository ha modifiche non committate: committale o mettile da parte prima.")
-    base = git(repo, "rev-parse", "HEAD").strip()
-    git(repo, "worktree", "prune", check=False)
-    costs = CostTracker(args.budget)
-    pool = make_pool(args.pool)
-
-    log("ASTRA", f"pianifico: {args.goal}")
-    p = plan(args.goal, repo, args.team, args.max_tasks, costs)
-    log("ASTRA", p.summary)
-    for t in p.tasks:
-        log("ASTRA", f"  • {t.id} [{t.role}] {t.title}" + (f"  (dopo: {', '.join(t.depends_on)})" if t.depends_on else ""))
-    if args.plan_only:
-        print(f"\nCosto: ${costs.total:.2f}")
-        return
-
-    wt_root = repo.parent / f".astra-worktrees-{repo.name}"
-    wt_root.mkdir(exist_ok=True)
-
-    global DASH
-    if args.tui:
-        from dashboard import Dashboard
-        DASH = Dashboard([w.name for w in pool], repo.name, lambda: costs.total)
-        DASH.__enter__()
-        for t in p.tasks:
-            log("ASTRA", f"• {t.id} [{t.role}]")
-    integ = Integration(repo, base, wt_root)
-    try:
-        done = run_tasks(p, pool, repo, integ, args.team, costs, wt_root)
-    finally:
-        integ.close()
-        if DASH is not None:
-            DASH.__exit__(None, None, None)
-            DASH = None
-    print_summary(done, costs)
-
-
+# =========================================================================== integrazione e collaudo
 class Integration:
-    """Branch `astra/integration`: ogni lavoro approvato viene unito subito qui, e i compiti
-    successivi partono da questo punto, così vedono il lavoro da cui dipendono.
-    Il branch corrente del repository non viene mai toccato."""
+    """Branch `astra/integration`: ogni lavoro approvato viene unito subito qui; i compiti successivi
+    partono da questo punto. I conflitti li risolve l'Integratore."""
 
     BRANCH = "astra/integration"
 
-    def __init__(self, repo: Path, base: str, wt_root: Path):
+    def __init__(self, repo: Path, base: str, wt_root: Path, team: str, memory: SharedMemory, costs: CostTracker):
+        self.repo, self.team, self.memory, self.costs = repo, team, memory, costs
         self.path = wt_root / "_integration"
         git(repo, "worktree", "add", "-f", "-B", self.BRANCH, str(self.path), base)
-        self.repo = repo
+        self._lock = threading.Lock()
 
     def head(self) -> str:
         return git(self.path, "rev-parse", "HEAD").strip()
 
     def merge(self, r: dict) -> None:
-        out = subprocess.run(["git", "-C", str(self.path), "merge", "--no-edit", r["branch"]],
-                             capture_output=True, text=True)
-        if out.returncode != 0:
+        with self._lock:
+            out = subprocess.run(["git", "-C", str(self.path), "merge", "--no-edit", r["branch"]],
+                                 capture_output=True, text=True)
+            if out.returncode == 0:
+                log("Integratore", f"✓ unito {r['branch']}")
+                return
+            files = git(self.path, "diff", "--name-only", "--diff-filter=U", check=False).split()
+            log("Integratore", f"⚠ conflitto su {r['branch']}: {', '.join(files)[:80]}")
+            if self._resolve(r, files):
+                log("Integratore", f"✓ conflitto risolto, unito {r['branch']}")
+                return
             git(self.path, "merge", "--abort", check=False)
-            r["approved"], r["issues"] = False, ["conflitto di merge con il lavoro già integrato: da risolvere a mano"]
-            log("ASTRA", f"✗ conflitto su {r['branch']}")
-        else:
-            log("ASTRA", f"✓ unito {r['branch']} → {self.BRANCH}")
+            r["approved"] = False
+            r["issues"].append("conflitto di merge non risolto: da sistemare a mano")
+            log("Integratore", f"✗ non risolto: {r['branch']}")
+
+    def _resolve(self, r: dict, files: list[str]) -> bool:
+        agent = Agent("Integratore", STAFF_MODELS["Integratore"])
+        agent.messages = [{"role": "user", "content": (
+            f"È in corso un merge del branch {r['branch']} (compito: {r['task'].title}) con conflitti in: "
+            f"{', '.join(files)}.\nRisolvi i conflitti preservando il lavoro di ENTRAMBE le parti, esegui i test "
+            "pertinenti, poi `git add -A && git commit --no-edit`.")}]
+        system = ("Sei l'Integratore: risolvi conflitti di merge senza perdere lavoro. Non usare `git merge --abort`, "
+                  "non cambiare branch, non fare push.")
+        try:
+            agent.run(system, self.path, self.memory, self.costs)
+        except BudgetExceeded:
+            return False
+        unresolved = git(self.path, "diff", "--name-only", "--diff-filter=U", check=False).strip()
+        merging = (Path(git(self.path, "rev-parse", "--git-dir").strip()) / "MERGE_HEAD")
+        if not merging.is_absolute():
+            merging = self.path / merging
+        return not unresolved and not merging.exists()
 
     def close(self) -> None:
         git(self.repo, "worktree", "remove", "--force", str(self.path), check=False)
 
 
-def run_tasks(p: Plan, pool: list[Worker], repo: Path, integ: Integration, team: str, costs: CostTracker, wt_root: Path) -> dict:
-    """Esecuzione a ondate: parte ogni compito le cui dipendenze sono concluse e approvate, finché ci sono worker liberi."""
-    done: dict[str, dict] = {}
-    pending = {t.id: t for t in p.tasks}
-    known = set(pending)
+def final_check(integ: Integration, goal: str, team: str, memory: SharedMemory, costs: CostTracker) -> tuple[bool, str]:
+    """Il Collaudatore verifica il risultato integrato. Risponde con ESITO: OK / ESITO: KO."""
+    agent = Agent("Collaudatore", STAFF_MODELS["Collaudatore"])
+    agent.messages = [{"role": "user", "content": (
+        f"OBIETTIVO DELLA SQUADRA:\n{goal}\n\n{TEAMS[team]['final_check']}\n\n"
+        "Non correggere nulla e non fare commit: verifica e riferisci. Concludi il messaggio finale con una riga "
+        "'ESITO: OK' oppure 'ESITO: KO' seguita dall'elenco puntato dei problemi da correggere.")}]
+    system = "Sei il Collaudatore: verifichi il lavoro integrato di tutta la squadra, in modo rigoroso e concreto."
+    before = integ.head()
+    report = agent.run(system, integ.path, memory, costs, done_mark="·")
+    git(integ.path, "reset", "--hard", before, check=False)   # il collaudo non deve lasciare modifiche
+    git(integ.path, "clean", "-fd", check=False)
+    ok = "ESITO: OK" in report.upper() and "ESITO: KO" not in report.upper()
+    log("Collaudatore", "✓ collaudo superato" if ok else "✗ collaudo fallito")
+    return ok, report
+
+
+# =========================================================================== scheduler
+def run_tasks(tasks: list[Task], pool: list[Agent], repo: Path, integ: Integration, team: str,
+              costs: CostTracker, wt_root: Path, memory: SharedMemory, done: dict) -> None:
+    """Parte ogni compito le cui dipendenze sono concluse e approvate, finché ci sono worker liberi."""
+    pending = {t.id: t for t in tasks}
+    known = set(pending) | set(done)
     free = list(pool)
     with ThreadPoolExecutor(max_workers=len(pool)) as ex:
         running = {}
@@ -381,8 +451,8 @@ def run_tasks(p: Plan, pool: list[Worker], repo: Path, integ: Integration, team:
                     del pending[tid]
                 elif free and all(d in done for d in deps):
                     w = free.pop(0)
-                    start = integ.head()
-                    running[ex.submit(execute, t, w, repo, start, team, costs, wt_root)] = w
+                    log("ASTRA", f"→ {tid} a {w.name}")
+                    running[ex.submit(execute, t, w, repo, integ.head(), team, costs, wt_root, memory)] = w
                     del pending[tid]
             if not running:
                 if pending:
@@ -394,22 +464,129 @@ def run_tasks(p: Plan, pool: list[Worker], repo: Path, integ: Integration, team:
             if r["approved"]:
                 integ.merge(r)
             done[r["task"].id] = r
-            log("ASTRA", f"costo finora ${costs.total:.2f} / ${costs.budget:.2f}")
-    return done
+            if DASH is not None:
+                DASH.progress(sum(1 for x in done.values() if x["approved"]), len(known))
 
 
-def print_summary(done: dict, costs: CostTracker) -> None:
+def make_pool(spec: str) -> list[Agent]:
+    pool = []
+    for part in spec.split(","):
+        key, _, n = part.partition(":")
+        key = key.strip()
+        if key not in MODELS:
+            sys.exit(f"Modello sconosciuto nel pool: {key} (disponibili: {', '.join(MODELS)})")
+        pool += [Agent(f"{key.capitalize()} {i + 1}", key) for i in range(int(n or 1))]
+    return pool
+
+
+# =========================================================================== rapporto
+def write_report(path: Path, goal: str, plans: list[Plan], done: dict, checks: list[tuple[bool, str]],
+                 costs: CostTracker, memory: SharedMemory) -> None:
+    lines = [f"# Rapporto ASTRA — {time.strftime('%Y-%m-%d %H:%M')}", "", f"**Obiettivo:** {goal}", ""]
+    for i, p in enumerate(plans):
+        lines += [f"## {'Piano' if i == 0 else f'Correzioni, giro {i}'}", "", p.summary, ""]
+    lines += ["## Compiti", "", "| Esito | Compito | Ruolo | Agente | Branch |", "|---|---|---|---|---|"]
+    for r in done.values():
+        t = r["task"]
+        lines.append(f"| {'✓' if r['approved'] else '✗'} | {t.title} | {t.role} | {r['worker']} | `{r['branch']}` |")
+    for r in done.values():
+        lines += ["", f"### {r['task'].id}", "", r["report"] or "(nessun resoconto)"]
+        if not r["approved"] and r["issues"]:
+            lines += ["", "**Problemi:**", *[f"- {i}" for i in r["issues"]]]
+    for i, (ok, rep) in enumerate(checks, 1):
+        lines += ["", f"## Collaudo {i}: {'superato' if ok else 'fallito'}", "", rep]
+    lines += ["", "## Costi", "", "| Agente | $ |", "|---|---|"]
+    lines += [f"| {a} | {c:.2f} |" for a, c in sorted(costs.by_agent.items())]
+    lines += [f"| **Totale** | **{costs.total:.2f}** |", "", "## Memoria condivisa", "", memory.read()]
+    path.write_text("\n".join(lines))
+
+
+def print_summary(done: dict, checks: list[tuple[bool, str]], costs: CostTracker, report: Path) -> None:
     print("\n" + "=" * 72 + "\nRIEPILOGO ASTRA\n" + "=" * 72)
     for r in done.values():
-        mark = "✓" if r["approved"] else "✗"
-        print(f"{mark} {r['task'].id:<24} {r['worker']:<9} {r['branch']}")
-        for issue in r["issues"] if not r["approved"] else []:
+        print(f"{'✓' if r['approved'] else '✗'} {r['task'].id:<28} {r['worker']:<10} {r['branch']}")
+        for issue in [] if r["approved"] else r["issues"]:
             print(f"    - {issue}")
+    if checks:
+        print(f"\nCollaudo finale: {'SUPERATO' if checks[-1][0] else 'FALLITO'} (giri: {len(checks)})")
     print("\nCosti per agente:")
     for agent, c in sorted(costs.by_agent.items()):
-        print(f"  {agent:<9} ${c:.2f}")
-    print(f"  TOTALE    ${costs.total:.2f}")
-    print("\nRisultato nel branch 'astra/integration' (nulla è stato pushato o unito a main).")
+        print(f"  {agent:<12} ${c:.2f}")
+    print(f"  {'TOTALE':<12} ${costs.total:.2f} / ${costs.budget:.2f}")
+    print(f"\nRisultato nel branch 'astra/integration' (nulla è stato pushato o unito al tuo branch).")
+    print(f"Rapporto completo: {report}")
+
+
+# =========================================================================== main
+def main() -> None:
+    ap = argparse.ArgumentParser(description="ASTRA — orchestratore multi-agente")
+    ap.add_argument("--repo", required=True, type=Path)
+    ap.add_argument("--goal", required=True)
+    ap.add_argument("--team", default="software", choices=list(TEAMS))
+    ap.add_argument("--pool", default="opus:2,fable:2,sonnet:2", help="es. opus:2,fable:2,sonnet:2 oppure sonnet:6")
+    ap.add_argument("--budget", type=float, default=30.0, help="tetto di spesa in dollari")
+    ap.add_argument("--max-tasks", type=int, default=8)
+    ap.add_argument("--rounds", type=int, default=2, help="giri di correzione dopo un collaudo fallito")
+    ap.add_argument("--plan-only", action="store_true", help="mostra il piano senza eseguirlo")
+    ap.add_argument("--no-check", action="store_true", help="salta il collaudo finale")
+    ap.add_argument("--tui", action="store_true", help="dashboard a riquadri come nel Reel (richiede rich)")
+    args = ap.parse_args()
+
+    repo = args.repo.resolve()
+    if git(repo, "status", "--porcelain").strip():
+        sys.exit("Il repository ha modifiche non committate: committale o mettile da parte prima.")
+    base = git(repo, "rev-parse", "HEAD").strip()
+    git(repo, "worktree", "prune", check=False)
+    costs = CostTracker(args.budget)
+    pool = make_pool(args.pool)
+    wt_root = repo.parent / f".astra-worktrees-{repo.name}"
+    wt_root.mkdir(exist_ok=True)
+    memory = SharedMemory(wt_root / "memoria.md")
+    report_path = repo.parent / f"astra-rapporto-{repo.name}-{time.strftime('%Y%m%d-%H%M')}.md"
+
+    log("ASTRA", f"obiettivo: {args.goal}")
+    p = plan(args.goal, repo, args.team, args.max_tasks, len(pool), costs)
+    log("ASTRA", p.summary)
+    for t in p.tasks:
+        log("ASTRA", f"  • {t.id} [{t.role}] {t.title}" + (f"  (dopo: {', '.join(t.depends_on)})" if t.depends_on else ""))
+    if args.plan_only:
+        print(json.dumps(p.model_dump(), indent=2, ensure_ascii=False))
+        print(f"\nCosto: ${costs.total:.2f}")
+        return
+
+    global DASH
+    if args.tui:
+        from dashboard import Dashboard
+        staff = ["ASTRA", "Architetto", *TEAMS[args.team]["reviewers"], "Integratore", "Collaudatore"]
+        DASH = Dashboard([w.name for w in pool], staff, repo.name, costs)
+        DASH.__enter__()
+        for t in p.tasks:
+            log("ASTRA", f"• {t.id} [{t.role}]")
+
+    plans, done, checks = [p], {}, []
+    integ = Integration(repo, base, wt_root, args.team, memory, costs)
+    try:
+        run_tasks(p.tasks, pool, repo, integ, args.team, costs, wt_root, memory, done)
+        for round_no in range(1, args.rounds + 2):
+            if args.no_check or not any(r["approved"] for r in done.values()):
+                break
+            ok, rep = final_check(integ, args.goal, args.team, memory, costs)
+            checks.append((ok, rep))
+            if ok or round_no > args.rounds:
+                break
+            fix = replan(args.goal, args.team, rep, round_no, args.max_tasks, integ.path, costs)
+            plans.append(fix)
+            log("ASTRA", f"giro di correzione {round_no}: {len(fix.tasks)} compiti")
+            run_tasks(fix.tasks, pool, repo, integ, args.team, costs, wt_root, memory, done)
+    except BudgetExceeded as e:
+        log("ASTRA", f"✗ {e}: mi fermo")
+    finally:
+        integ.close()
+        if DASH is not None:
+            DASH.__exit__(None, None, None)
+            DASH = None
+    write_report(report_path, args.goal, plans, done, checks, costs, memory)
+    print_summary(done, checks, costs, report_path)
 
 
 if __name__ == "__main__":

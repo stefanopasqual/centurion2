@@ -1,35 +1,41 @@
 # ASTRA — squadra di agenti Claude coordinata da un orchestratore
 
-Una ricostruzione funzionante dell'architettura del Reel: un orchestratore (**ASTRA**) che
-divide il lavoro fra più agenti Claude in parallelo (**Opus 1, Opus 2, Fable 1, Fable 2**),
-un **Auditor** che verifica ogni risultato e il **costo in dollari** sempre visibile.
+Una ricostruzione funzionante dell'architettura del Reel, ampliata: un orchestratore (**ASTRA**)
+che divide il lavoro fra molti agenti Claude in parallelo, con revisori, integratore, collaudatore,
+memoria condivisa e **costo in dollari** sempre visibile (dashboard con `--tui`).
 
-```
-╭─ opus-1 ─────────────────╮╭─ opus-2 ─────────────────╮
-│ ● $ curl -s flights/GF1  ││ ● $ npm test             │
-╰──────────────────────────╯╰──────────────────────────╯
-╭─ astra ──────────────────╮╭─ auditor ────────────────╮
-│ • arrivals [developer]   ││ ✓ approvato: floor       │
-╰────── orchestrator ──────╯╰──────── verifica ────────╯
-╭─ fable-1 ────────────────╮╭─ fable-2 ────────────────╮
-│ ▶ Animazione capelli     ││ ● $ ffprobe her.wav      │
-╰──────────────────────────╯╰──────────────────────────╯
- ◆ long-distance · astra + 4 agenti   $16.72
-```
+## La squadra
+
+| Agente | Modello | Cosa fa |
+|---|---|---|
+| **ASTRA** | Opus 5.5 | scompone l'obiettivo in compiti, li assegna, ripianifica se il collaudo fallisce |
+| **Architetto** | Opus 5.5 | rivede il piano: conflitti fra compiti, dipendenze, istruzioni vaghe, test mancanti |
+| **Worker** (pool) | Opus / Fable / Sonnet / Haiku | eseguono i compiti in parallelo, ognuno nel proprio git worktree, con `bash` e `memoria` |
+| **Auditor** | Opus 5.5 | approva o respinge ogni compito (correttezza, test, perimetro) |
+| **Sicurezza** / **Conformità** | Opus 5.5 | secondo revisore, in parallelo all'Auditor (squadra software / aziendale) |
+| **Integratore** | Opus 5.5 | unisce i lavori approvati e risolve da solo i conflitti di merge |
+| **Collaudatore** | Opus 5.5 | verifica il risultato integrato (test, build, coerenza fra le parti) |
+
+Pool predefinito: **6 worker** (Opus 1–2, Fable 1–2, Sonnet 1–2), 12 agenti in tutto.
+Con `--pool` puoi metterne quanti vuoi, ad esempio `opus:3,fable:3,sonnet:4`.
 
 ## Come funziona
 
-1. **Pianificazione**: ASTRA (Claude Opus 5.5) legge il repository e scompone l'obiettivo in
-   compiti con ruolo e dipendenze (output strutturato e validato).
-2. **Esecuzione in parallelo**: ogni compito va a un worker libero del pool. Ogni worker lavora
-   in un **git worktree** separato, sul proprio branch `astra/<compito>`, con lo strumento `bash`
-   di Claude: legge, scrive codice, lancia i test, fa commit.
-3. **Verifica**: l'Auditor (Opus) legge il diff e il resoconto. Se boccia, il worker riceve i
-   problemi e ha un secondo giro per correggere.
-4. **Integrazione**: ogni branch approvato viene unito subito in `astra/integration`; i compiti
-   che dipendono da altri partono da lì. Il tuo branch principale non viene mai toccato, e nulla
-   viene pushato.
-5. **Costi**: ogni chiamata è conteggiata per agente; `--budget` ferma tutto al tetto di spesa.
+1. **Piano**: ASTRA scrive una bozza, l'Architetto la corregge e produce il piano definitivo.
+2. **Lavoro in parallelo**: ogni compito va a un worker libero, sul proprio branch `astra/<compito>`
+   in un worktree separato. I compiti con dipendenze partono dal lavoro già integrato.
+3. **Memoria condivisa**: una bacheca comune dove gli agenti si lasciano le decisioni utili agli
+   altri (nomi, interfacce, convenzioni).
+4. **Doppia revisione**: Auditor e Sicurezza (o Conformità) devono approvare entrambi. Se uno
+   boccia, il worker riceve i problemi e ha un secondo giro.
+5. **Integrazione**: ogni lavoro approvato viene unito subito in `astra/integration`; i conflitti
+   li risolve l'Integratore.
+6. **Collaudo e correzione**: il Collaudatore verifica il risultato completo. Se fallisce, ASTRA
+   crea compiti di correzione e si ripete (fino a `--rounds` giri, predefinito 2).
+7. **Rapporto**: alla fine viene scritto `astra-rapporto-<progetto>-<data>.md` accanto al
+   repository: piano, esito di ogni compito, collaudi, costi per agente, memoria condivisa.
+
+Il tuo branch non viene mai toccato e nulla viene pushato. `--budget` ferma tutto al tetto di spesa.
 
 ## Avvio rapido
 
@@ -42,17 +48,19 @@ python orchestrator.py --repo ../mio-progetto --goal "Aggiungi l'export CSV con 
 
 # 2) poi eseguilo con la dashboard del Reel
 python orchestrator.py --repo ../mio-progetto --goal "Aggiungi l'export CSV con i test" \
-    --pool opus:2,fable:2 --budget 20 --tui
+    --pool opus:2,fable:2,sonnet:2 --budget 30 --tui
 ```
 
 Opzioni utili:
 
 | Opzione | Significato |
 |---|---|
-| `--pool opus:2,fable:2` | composizione della squadra (`opus`, `fable`, `sonnet`, `haiku`) |
-| `--budget 20` | tetto di spesa in dollari |
+| `--pool opus:2,fable:2,sonnet:2` | composizione dei worker (`opus`, `fable`, `sonnet`, `haiku`) |
+| `--budget 30` | tetto di spesa in dollari |
+| `--rounds 2` | giri di correzione dopo un collaudo fallito |
+| `--no-check` | salta il collaudo finale |
 | `--team software` / `--team nordall` | set di ruoli (vedi `teams.py`) |
-| `--max-tasks 6` | numero massimo di compiti nel piano |
+| `--max-tasks 8` | numero massimo di compiti nel piano |
 | `--plan-only` | mostra il piano senza eseguirlo |
 | `--tui` | dashboard a riquadri come nel video |
 
@@ -63,16 +71,17 @@ Opzioni utili:
 ## Costi indicativi
 
 Prezzi per milione di token (input / output): Opus 5.5 $4 / $20, Fable 5.2 $8 / $40,
-Sonnet 5.5 $2 / $10, Haiku 5.5 $0,10 / $0,50. Una sessione come quella del Reel
-(4 agenti per qualche decina di minuti) sta nell'ordine dei 10–30 $. Per spendere meno usa
-`--pool sonnet:4`: Fable costa il doppio di Opus.
+Sonnet 5.5 $2 / $10, Haiku 5.5 $0,10 / $0,50. È una stima, non misurata: una sessione con
+12 agenti per qualche decina di minuti può stare fra 15 e 40 $. Per spendere meno usa
+`--pool sonnet:6`: Fable costa il doppio di Opus. Ogni revisore in più aggiunge una chiamata
+per compito.
 
 ## File
 
 | File | Contenuto |
 |---|---|
-| `orchestrator.py` | ASTRA: pianificazione, pool di worker, auditor, integrazione, costi |
-| `teams.py` | modelli, prezzi, ruoli e prompt delle squadre |
+| `orchestrator.py` | ASTRA, Architetto, worker, revisori, Integratore, Collaudatore, memoria, costi, rapporto |
+| `teams.py` | modelli, prezzi, ruoli, revisori e collaudo di ogni squadra |
 | `dashboard.py` | interfaccia a riquadri (libreria `rich`) |
 
 ## Alternativa senza codice: Claude Code
@@ -85,7 +94,8 @@ che puoi modificare, schedulare e collegare ai tuoi sistemi.
 
 ## Applicazione aziendale (Nord-All)
 
-`--team nordall` definisce i ruoli CFO, Commerciale, Ufficio tecnico e Logistica; il "repository"
+`--team nordall` definisce 9 ruoli (CFO, Commerciale, Ufficio tecnico, Acquisti, Produzione,
+Logistica, Qualità/CE, Segreteria, Marketing) con revisori Auditor e Conformità; il "repository"
 è una cartella di memoria condivisa sotto git (per esempio sincronizzata con Google Drive), così
 ogni modifica degli agenti è tracciata, verificata dall'Auditor e reversibile.
 
