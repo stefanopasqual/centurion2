@@ -154,7 +154,7 @@ const counts={PASS:0,WARN:0,FAIL:0};
 for(const r of out)counts[r.summary.outcome]++;
 const dir=path.join(__dirname,'reports');
 fs.mkdirSync(dir,{recursive:true});
-const report={date:new Date().toISOString(),kind:'production-flight-engines',simulatedSeconds:90,
+const report={date:new Date().toISOString(),buildRevision:process.env.GITHUB_SHA||null,kind:'production-flight-engines',simulatedSeconds:90,
  validated:expected,counts,results:out,
  caveat:'Simulated air sorties, not OEM benchmark, runway test or browser QA'};
 fs.writeFileSync(path.join(dir,'all-aircraft-flight-report.json'),JSON.stringify(report,null,2));

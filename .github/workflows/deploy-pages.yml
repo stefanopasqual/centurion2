@@ -580,6 +580,22 @@ jobs:
           assert 'MH6:{nome:' in flight and 'rotorcraft:true,nonArmato:true,noEject:true' in flight
           print('PASS final MH6 free-flight asset and manifest')
           PY
+      - name: Cross-check live non-combat browser input against numerical QA
+        shell: bash
+        run: |
+          python3 -m http.server 8091 --bind 127.0.0.1 --directory extracted/site >/tmp/centurion-input-qa.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          node --check .github/freeflight/test_interactive_browser.cjs
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8091/ >/dev/null && break; sleep 1; done
+          node .github/freeflight/test_interactive_browser.cjs extracted/site http://127.0.0.1:8091
+      - name: Archive interactive browser QA
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: interactive-flight-qa
+          path: interactive-flight-qa.json
+          if-no-files-found: warn
       - name: Version the offline cache from the cache-first files
         shell: bash
         run: |
