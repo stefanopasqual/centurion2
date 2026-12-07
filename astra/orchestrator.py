@@ -16,9 +16,11 @@ toccato e nulla viene pushato. Costo tracciato per agente e limitato da --budget
 
 ATTENZIONE: gli agenti eseguono comandi bash veri. Usa un container o una VM.
 
+Profili (--profilo): economico = tutto Sonnet 5.5, 8 worker, budget 10 $ (predefinito);
+bilanciato = Opus + Fable come nel Reel; massimo = Fable + Opus.
+
 Esempio:
-  python orchestrator.py --repo ../mio-progetto --goal "Aggiungi l'export CSV con test" \
-      --pool opus:2,fable:2,sonnet:2 --budget 30 --tui
+  python orchestrator.py --repo ../mio-progetto --goal "Aggiungi l'export CSV con test" --tui
 """
 from __future__ import annotations
 
@@ -34,7 +36,7 @@ from pathlib import Path
 import anthropic
 from pydantic import BaseModel, Field
 
-from teams import MODELS, REVIEWER_MODEL, STAFF_MODELS, TEAMS, worker_system_prompt
+from teams import DEFAULT_PROFILE, MODELS, PROFILES, TEAMS, worker_system_prompt
 
 FALLBACK_BETA = "server-side-fallback-2026-07-01"
 BASH_TOOL = {"type": "bash_20250124", "name": "bash"}
@@ -105,13 +107,13 @@ esportazioni in sola lettura, non scrive sul gestionale. Usa questi strumenti pe
 dedurre codici a mano. Le righe con stato DA VERIFICARE o CONTROLLARE vanno riportate nel resoconto.
 """
 MAX_TOOL_OUTPUT = 20_000   # caratteri di output bash rimandati al modello
-MAX_AGENT_TURNS = 40
 COMMAND_TIMEOUT = 180      # secondi per singolo comando bash
 
 client = anthropic.Anthropic()
 _print_lock = threading.Lock()
 DASH = None   # Dashboard attiva (opzione --tui)
 PONTE = None  # Ponte NordaCAD → SISCO attivo (opzione --dati)
+CFG = dict(PROFILES[DEFAULT_PROFILE])  # profilo di costo attivo (opzione --profilo)
 
 
 def log(agent: str, msg: str) -> None:
@@ -194,13 +196,14 @@ def call_model(costs: CostTracker, agent: str, model_key: str, **kwargs):
     return response
 
 
-def ask_structured(costs: CostTracker, agent: str, model_key: str, system: str, prompt: str, schema):
+def ask_structured(costs: CostTracker, agent: str, model_key: str, system: str, prompt: str, schema,
+                   effort: str = "high"):
     """Risposta strutturata e validata (pydantic) da un agente senza strumenti."""
     costs.check()
     response = client.messages.parse(
         model=MODELS[model_key]["id"],
         max_tokens=16000,
-        output_config={"effort": "high"},
+        output_config={"effort": effort},
         **_thinking(model_key),
         system=system,
         messages=[{"role": "user", "content": prompt}],
@@ -278,12 +281,12 @@ class Agent:
         self.messages: list = []
 
     def run(self, system: str, cwd: Path, memory: SharedMemory, costs: CostTracker, done_mark: str = "✓") -> str:
-        for _ in range(MAX_AGENT_TURNS):
+        for _ in range(CFG["turni"]):
             response = call_model(
                 costs, self.name, self.model_key,
                 system=system + (PONTE_RULES if PONTE else ""), messages=self.messages,
                 tools=[BASH_TOOL, MEMORY_TOOL] + (PONTE_TOOLS if PONTE else []),
-                output_config={"effort": "high"},
+                output_config={"effort": CFG["effort_lavoro"]},
             )
             self.messages.append({"role": "assistant", "content": response.content})
             if response.stop_reason == "refusal":
@@ -315,7 +318,7 @@ class Agent:
                     content, is_error = run_bash(cwd, cmd)
                 results.append({"type": "tool_result", "tool_use_id": block.id, "content": content, "is_error": is_error})
             self.messages.append({"role": "user", "content": results})
-        return f"Interrotto dopo {MAX_AGENT_TURNS} turni."
+        return f"Interrotto dopo {CFG['turni']} turni."
 
 
 # =========================================================================== pianificazione
@@ -356,8 +359,8 @@ def plan(goal: str, repo: Path, team: str, max_tasks: int, n_workers: int, costs
         + ("\nI worker hanno il ponte NordaCAD → SISCO (conversione codici, anagrafica, distinta → bozza d'ordine)."
            if PONTE else "")
     )
-    draft = ask_structured(costs, "ASTRA", STAFF_MODELS["ASTRA"], system,
-                           f"OBIETTIVO:\n{goal}\n\n{repo_overview(repo)}", Plan)
+    draft = ask_structured(costs, "ASTRA", CFG["staff"]["ASTRA"], system,
+                           f"OBIETTIVO:\n{goal}\n\n{repo_overview(repo)}", Plan, CFG["effort_piano"])
     log("ASTRA", f"bozza: {len(draft.tasks)} compiti → all'Architetto")
     review_system = (
         "Sei l'Architetto. Ricevi la bozza di piano di ASTRA e restituisci il piano definitivo. Correggi: compiti "
@@ -365,9 +368,9 @@ def plan(goal: str, repo: Path, team: str, max_tasks: int, n_workers: int, costs
         "test mancanti, ruoli sbagliati. Non aggiungere lavoro fuori dall'obiettivo. "
         f"Al massimo {max_tasks} compiti. Ruoli disponibili:\n{_roles_text(team)}"
     )
-    final = ask_structured(costs, "Architetto", STAFF_MODELS["Architetto"], review_system,
+    final = ask_structured(costs, "Architetto", CFG["staff"]["Architetto"], review_system,
                            f"OBIETTIVO:\n{goal}\n\nBOZZA DI ASTRA:\n{draft.model_dump_json(indent=2)}\n\n{repo_overview(repo)}",
-                           Plan)
+                           Plan, CFG["effort_piano"])
     log("Architetto", f"✓ piano definitivo: {len(final.tasks)} compiti")
     return _fix_roles(final, team)
 
@@ -377,8 +380,9 @@ def replan(goal: str, team: str, problems: str, round_no: int, max_tasks: int, i
         "Sei ASTRA. Il collaudo del lavoro integrato è fallito. Crea solo i compiti di correzione necessari, "
         f"precisi e autosufficienti (al massimo {max_tasks}). Ruoli disponibili:\n{_roles_text(team)}"
     )
-    p = ask_structured(costs, "ASTRA", STAFF_MODELS["ASTRA"], system,
-                       f"OBIETTIVO:\n{goal}\n\nPROBLEMI DEL COLLAUDO:\n{problems}\n\n{repo_overview(integ_path)}", Plan)
+    p = ask_structured(costs, "ASTRA", CFG["staff"]["ASTRA"], system,
+                       f"OBIETTIVO:\n{goal}\n\nPROBLEMI DEL COLLAUDO:\n{problems}\n\n{repo_overview(integ_path)}",
+                       Plan, CFG["effort_piano"])
     return _fix_roles(p, team, prefix=f"fix{round_no}-")
 
 
@@ -396,7 +400,8 @@ def review(task: Task, report: str, diff: str, team: str, costs: CostTracker) ->
               f"DIFF:\n{diff[:150_000]}")
     reviewers = TEAMS[team]["reviewers"]
     with ThreadPoolExecutor(max_workers=len(reviewers)) as ex:
-        futs = {name: ex.submit(ask_structured, costs, name, REVIEWER_MODEL, system, prompt, Verdict)
+        futs = {name: ex.submit(ask_structured, costs, name, CFG["reviewer"], system, prompt, Verdict,
+                                     CFG["effort_revisione"])
                 for name, system in reviewers.items()}
     verdicts = []
     for name, fut in futs.items():
@@ -476,7 +481,7 @@ class Integration:
             log("Integratore", f"✗ non risolto: {r['branch']}")
 
     def _resolve(self, r: dict, files: list[str]) -> bool:
-        agent = Agent("Integratore", STAFF_MODELS["Integratore"])
+        agent = Agent("Integratore", CFG["staff"]["Integratore"])
         agent.messages = [{"role": "user", "content": (
             f"È in corso un merge del branch {r['branch']} (compito: {r['task'].title}) con conflitti in: "
             f"{', '.join(files)}.\nRisolvi i conflitti preservando il lavoro di ENTRAMBE le parti, esegui i test "
@@ -499,7 +504,7 @@ class Integration:
 
 def final_check(integ: Integration, goal: str, team: str, memory: SharedMemory, costs: CostTracker) -> tuple[bool, str]:
     """Il Collaudatore verifica il risultato integrato. Risponde con ESITO: OK / ESITO: KO."""
-    agent = Agent("Collaudatore", STAFF_MODELS["Collaudatore"])
+    agent = Agent("Collaudatore", CFG["staff"]["Collaudatore"])
     agent.messages = [{"role": "user", "content": (
         f"OBIETTIVO DELLA SQUADRA:\n{goal}\n\n{TEAMS[team]['final_check']}\n\n"
         "Non correggere nulla e non fare commit: verifica e riferisci. Concludi il messaggio finale con una riga "
@@ -605,15 +610,25 @@ def main() -> None:
     ap.add_argument("--repo", required=True, type=Path)
     ap.add_argument("--goal", required=True)
     ap.add_argument("--team", default="software", choices=list(TEAMS))
-    ap.add_argument("--pool", default="opus:2,fable:2,sonnet:2", help="es. opus:2,fable:2,sonnet:2 oppure sonnet:6")
-    ap.add_argument("--budget", type=float, default=30.0, help="tetto di spesa in dollari")
-    ap.add_argument("--max-tasks", type=int, default=8)
-    ap.add_argument("--rounds", type=int, default=2, help="giri di correzione dopo un collaudo fallito")
+    ap.add_argument("--profilo", default=DEFAULT_PROFILE, choices=list(PROFILES),
+                    help="economico (tutto Sonnet, predefinito) · bilanciato (Opus+Fable, come il Reel) · massimo")
+    ap.add_argument("--pool", help="worker, es. sonnet:8 oppure opus:2,fable:2 (predefinito: dal profilo)")
+    ap.add_argument("--budget", type=float, help="tetto di spesa in dollari (predefinito: dal profilo)")
+    ap.add_argument("--max-tasks", type=int, help="compiti massimi nel piano (predefinito: dal profilo)")
+    ap.add_argument("--rounds", type=int, help="giri di correzione dopo un collaudo fallito (predefinito: dal profilo)")
     ap.add_argument("--plan-only", action="store_true", help="mostra il piano senza eseguirlo")
     ap.add_argument("--no-check", action="store_true", help="salta il collaudo finale")
     ap.add_argument("--tui", action="store_true", help="dashboard a riquadri come nel Reel (richiede rich)")
     ap.add_argument("--dati", type=Path, help="cartella dati del ponte NordaCAD → SISCO (attiva gli strumenti ponte_*)")
     args = ap.parse_args()
+    CFG.clear()
+    CFG.update(PROFILES[args.profilo])
+    args.pool = args.pool or CFG["pool"]
+    args.budget = args.budget if args.budget is not None else CFG["budget"]
+    args.max_tasks = args.max_tasks or CFG["max_tasks"]
+    args.rounds = args.rounds if args.rounds is not None else CFG["rounds"]
+    log("ASTRA", f"profilo {args.profilo}: worker {args.pool}, staff {CFG['staff']['ASTRA']}, "
+                 f"revisori {CFG['reviewer']}, budget ${args.budget:.2f}")
 
     global PONTE
     if args.dati:

@@ -5,7 +5,7 @@ Una squadra ha:
   - `reviewers`: i revisori che devono approvare OGNI compito (tutti, in parallelo);
   - `final_check`: cosa deve verificare il Collaudatore sul risultato integrato.
 
-Agenti di staff (sempre presenti):
+Agenti di staff (sempre presenti; modelli e costo dipendono dal profilo, vedi PROFILES):
   ASTRA        orchestratore: pianifica, assegna, ripianifica dopo un collaudo fallito
   Architetto   rivede e migliora il piano prima che parta il lavoro
   <revisori>   approvano o respingono ogni compito (es. Auditor, Sicurezza)
@@ -21,14 +21,51 @@ MODELS = {
     "haiku": {"id": "claude-haiku-5-5", "price": (0.10, 0.50, 0.01)},
 }
 
-# Modello di ciascun agente di staff (i worker si scelgono con --pool).
-STAFF_MODELS = {
-    "ASTRA": "opus",
-    "Architetto": "opus",
-    "Integratore": "opus",
-    "Collaudatore": "opus",
+# Profili di costo. Il profilo sceglie i modelli dello staff, il pool di worker, lo sforzo di ragionamento
+# (effort), quanto a lungo lavora ogni agente e il budget predefinito. Si sceglie con --profilo.
+PROFILES = {
+    # Predefinito: tutto su Sonnet 5.5 (metà del prezzo di Opus, un quinto di Fable), molti worker,
+    # sforzo medio sui compiti e sulle revisioni, alto solo dove si decide il piano.
+    "economico": {
+        "staff": {"ASTRA": "sonnet", "Architetto": "sonnet", "Integratore": "sonnet", "Collaudatore": "sonnet"},
+        "reviewer": "sonnet",
+        "pool": "sonnet:8",
+        "effort_piano": "high",      # ASTRA e Architetto: un buon piano fa risparmiare tutto il resto
+        "effort_lavoro": "medium",   # worker, Integratore, Collaudatore
+        "effort_revisione": "medium",
+        "turni": 60,
+        "max_tasks": 12,
+        "rounds": 3,
+        "budget": 10.0,
+    },
+    # La configurazione del Reel: Opus e Fable.
+    "bilanciato": {
+        "staff": {"ASTRA": "opus", "Architetto": "opus", "Integratore": "opus", "Collaudatore": "opus"},
+        "reviewer": "opus",
+        "pool": "opus:2,fable:2,sonnet:2",
+        "effort_piano": "high",
+        "effort_lavoro": "high",
+        "effort_revisione": "high",
+        "turni": 40,
+        "max_tasks": 8,
+        "rounds": 2,
+        "budget": 30.0,
+    },
+    # Massima qualità, costo alto.
+    "massimo": {
+        "staff": {"ASTRA": "fable", "Architetto": "fable", "Integratore": "opus", "Collaudatore": "opus"},
+        "reviewer": "opus",
+        "pool": "fable:3,opus:3",
+        "effort_piano": "high",
+        "effort_lavoro": "high",
+        "effort_revisione": "high",
+        "turni": 60,
+        "max_tasks": 10,
+        "rounds": 3,
+        "budget": 80.0,
+    },
 }
-REVIEWER_MODEL = "opus"
+DEFAULT_PROFILE = "economico"
 
 COMMON_WORKER_RULES = """\
 Lavori dentro un git worktree dedicato: la cartella corrente è la tua copia del

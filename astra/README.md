@@ -8,16 +8,29 @@ memoria condivisa e **costo in dollari** sempre visibile (dashboard con `--tui`)
 
 | Agente | Modello | Cosa fa |
 |---|---|---|
-| **ASTRA** | Opus 5.5 | scompone l'obiettivo in compiti, li assegna, ripianifica se il collaudo fallisce |
-| **Architetto** | Opus 5.5 | rivede il piano: conflitti fra compiti, dipendenze, istruzioni vaghe, test mancanti |
-| **Worker** (pool) | Opus / Fable / Sonnet / Haiku | eseguono i compiti in parallelo, ognuno nel proprio git worktree, con `bash` e `memoria` |
-| **Auditor** | Opus 5.5 | approva o respinge ogni compito (correttezza, test, perimetro) |
-| **Sicurezza** / **Conformità** | Opus 5.5 | secondo revisore, in parallelo all'Auditor (squadra software / aziendale) |
-| **Integratore** | Opus 5.5 | unisce i lavori approvati e risolve da solo i conflitti di merge |
-| **Collaudatore** | Opus 5.5 | verifica il risultato integrato (test, build, coerenza fra le parti) |
+| **ASTRA** | Sonnet 5.5* | scompone l'obiettivo in compiti, li assegna, ripianifica se il collaudo fallisce |
+| **Architetto** | Sonnet 5.5* | rivede il piano: conflitti fra compiti, dipendenze, istruzioni vaghe, test mancanti |
+| **Worker** (pool) | Sonnet (profilo economico) | eseguono i compiti in parallelo, ognuno nel proprio git worktree, con `bash` e `memoria` |
+| **Auditor** | Sonnet 5.5* | approva o respinge ogni compito (correttezza, test, perimetro) |
+| **Sicurezza** / **Conformità** | Sonnet 5.5* | secondo revisore, in parallelo all'Auditor (squadra software / aziendale) |
+| **Integratore** | Sonnet 5.5* | unisce i lavori approvati e risolve da solo i conflitti di merge |
+| **Collaudatore** | Sonnet 5.5* | verifica il risultato integrato (test, build, coerenza fra le parti) |
 
-Pool predefinito: **6 worker** (Opus 1–2, Fable 1–2, Sonnet 1–2), 12 agenti in tutto.
-Con `--pool` puoi metterne quanti vuoi, ad esempio `opus:3,fable:3,sonnet:4`.
+## Profili di costo (`--profilo`)
+
+| Profilo | Modelli | Worker | Budget predefinito | Quando |
+|---|---|---|---|---|
+| **economico** (predefinito) | tutto **Sonnet 5.5** | 8 | 10 $ | uso normale: costa poco e lavora tanto |
+| bilanciato | Opus 5.5 + Fable 5.2, come nel Reel | 6 | 30 $ | lavori difficili |
+| massimo | Fable 5.2 + Opus 5.5 | 6 | 80 $ | solo quando la qualità conta più del costo |
+
+Nel profilo economico tutti i 14 agenti sono Sonnet (2 $ / 10 $ per milione di token: metà di Opus, un
+quinto di Fable). Lo sforzo di ragionamento è **alto solo per il piano** (ASTRA e Architetto: un buon piano
+evita lavoro sprecato) e **medio** per worker, revisori, Integratore e Collaudatore. In cambio ogni agente
+può lavorare più a lungo (60 turni), il piano può avere fino a 12 compiti e i giri di correzione sono 3.
+`--pool`, `--budget`, `--max-tasks` e `--rounds` scavalcano i valori del profilo.
+
+\* nel profilo economico; Opus nel profilo bilanciato.
 
 ## Come funziona
 
@@ -48,19 +61,20 @@ python orchestrator.py --repo ../mio-progetto --goal "Aggiungi l'export CSV con 
 
 # 2) poi eseguilo con la dashboard del Reel
 python orchestrator.py --repo ../mio-progetto --goal "Aggiungi l'export CSV con i test" \
-    --pool opus:2,fable:2,sonnet:2 --budget 30 --tui
+    --tui            # profilo economico: tutto Sonnet, 8 worker, max 10 $
 ```
 
 Opzioni utili:
 
 | Opzione | Significato |
 |---|---|
-| `--pool opus:2,fable:2,sonnet:2` | composizione dei worker (`opus`, `fable`, `sonnet`, `haiku`) |
-| `--budget 30` | tetto di spesa in dollari |
-| `--rounds 2` | giri di correzione dopo un collaudo fallito |
+| `--profilo economico` | `economico` (predefinito), `bilanciato`, `massimo` |
+| `--pool sonnet:8` | composizione dei worker (`opus`, `fable`, `sonnet`, `haiku`) |
+| `--budget 10` | tetto di spesa in dollari |
+| `--rounds 3` | giri di correzione dopo un collaudo fallito |
 | `--no-check` | salta il collaudo finale |
 | `--team software` / `--team nordall` | set di ruoli (vedi `teams.py`) |
-| `--max-tasks 8` | numero massimo di compiti nel piano |
+| `--max-tasks 12` | numero massimo di compiti nel piano |
 | `--plan-only` | mostra il piano senza eseguirlo |
 | `--tui` | dashboard a riquadri come nel video |
 | `--dati ./dati` | attiva il ponte NordaCAD → SISCO per gli agenti |
@@ -71,11 +85,10 @@ Opzioni utili:
 
 ## Costi indicativi
 
-Prezzi per milione di token (input / output): Opus 5.5 $4 / $20, Fable 5.2 $8 / $40,
-Sonnet 5.5 $2 / $10, Haiku 5.5 $0,10 / $0,50. È una stima, non misurata: una sessione con
-12 agenti per qualche decina di minuti può stare fra 15 e 40 $. Per spendere meno usa
-`--pool sonnet:6`: Fable costa il doppio di Opus. Ogni revisore in più aggiunge una chiamata
-per compito.
+Prezzi per milione di token (input / output): Sonnet 5.5 $2 / $10, Opus 5.5 $4 / $20, Fable 5.2 $8 / $40.
+Nella stessa simulazione il profilo economico è costato meno della metà del bilanciato, a parità di token.
+Nella realtà il risparmio dovrebbe essere maggiore, perché lo sforzo medio produce meno token: è una stima,
+da misurare sulla prima sessione vera. `--budget` resta il limite sicuro: al tetto, ASTRA si ferma.
 
 ## File
 
