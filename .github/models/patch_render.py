@@ -22,6 +22,15 @@ def patch(rel, old, new):
     p.write_text(s.replace(old, new, 1), encoding="utf-8")
 
 
+# ---- Recoverable shared asset loader ----
+p = root / "js" / "vista3d.js"
+s = p.read_text(encoding="utf-8")
+a, b = s.index("  function gltfManifest() {"), s.index("  function gltfModello(")
+s = s[:a] + Path(__file__).with_name("gltf_retry.js").read_text(encoding="utf-8") + s[b:]
+a, b = s.index("      if (!GLTF.cache[m.file])"), s.index("      return GLTF.cache[m.file].then(scene => {")
+s = s[:a] + "      return gltfScene(m.file).then(scene => {\n" + s[b + len("      return GLTF.cache[m.file].then(scene => {\n"):]
+p.write_text(s, encoding="utf-8")
+
 # ---- vista3d.js: environment map, preload, procedural model export ----
 patch("js/vista3d.js", "  function modelloPromise(icona, col, opt) {", r'''  // Luce ambientale per i materiali PBR dei GLB: senza environment il metallo appare nero.
   // La texture PMREM appartiene al contesto WebGL del renderer che la crea: una per renderer (volo, vista missione, cinematiche).
@@ -42,7 +51,7 @@ patch("js/vista3d.js", "  function modelloPromise(icona, col, opt) {", r'''  // 
     AMB.corrente = cache[key]; return cache[key];
   }
   function precarica(tipi) {
-    return gltfManifest().then(man => (tipi || []).forEach(t => { const m = man && man[t]; if (!m || !m.file || GLTF.cache[m.file] || typeof THREE.GLTFLoader === "undefined") return; GLTF.loader = GLTF.loader || new THREE.GLTFLoader(); GLTF.cache[m.file] = new Promise((res, rej) => GLTF.loader.load("modelli/" + m.file, g => res(g.scene), undefined, rej)).catch(e => { console.warn("glTF non caricabile", m.file, e); return null; }); })).catch(() => {});
+    return gltfManifest().then(man => (tipi || []).forEach(t => { const m = man && man[t]; if (!m || !m.file || typeof THREE.GLTFLoader === "undefined") return; gltfScene(m.file); })).catch(() => {});
   }
   function conAmbiente(m) {
     // environment solo sui materiali dei GLB: terreno e modelli procedurali restano come prima
@@ -85,9 +94,19 @@ patch("js/volo.js",
 patch("js/volo.js",
       "att.add(VISTA3D.jetFallback(col != null ? col : 0x6b7280)); VISTA3D.modelloPromise(icona, col, { tipoId, numero, callsign: numero }).then(m => {",
       "att.add(VISTA3D.jetFallback(col != null ? col : 0x6b7280)); if (VISTA3D.modelloProcedurale) VISTA3D.modelloProcedurale(icona, col, { tipoId, numero, callsign: numero }).then(m => { if (!S || g.userData.mdl || !m) return; while (att.children.length) att.remove(att.children[0]); att.add(m); }).catch(() => {}); VISTA3D.modelloPromise(icona, col, { tipoId, numero, callsign: numero }).then(m => {")
+# Ignore late callbacks belonging to a closed/replaced flight scene.
+patch("js/volo.js",
+      "function modello(icona, tipoId, col, numero) { const g =",
+      "function modello(icona, tipoId, col, numero) { const owner = scene; const g =")
+patch("js/volo.js", "if (!S || g.userData.mdl || !m) return;",
+      "if (!S || scene !== owner || g.parent !== owner || g.userData.mdl || !m) return;")
+patch("js/volo.js", "then(m => { if (!S) return; while (att.children.length)",
+      "then(m => { if (!S || scene !== owner || g.parent !== owner || !m) return; while (att.children.length)")
+patch("js/volo.js", "g.userData.mdl = m; }); scene.add(g); return g;",
+      "g.userData.mdl = m; }).catch(e => console.warn('Modello 3D non disponibile',tipoId,e)); scene.add(g); return g;")
 # preload GLBs as soon as the Free Flight menu opens
 patch("js/volo.js", "function apri() {",
-      "function apri() { try { if (VISTA3D.precarica) VISTA3D.precarica([pref().aereo, \"SU35\", \"SU57\"]); } catch (e) {}")
+      "function apri() { try { if (VISTA3D.precarica) VISTA3D.precarica([pref().aereo]); } catch (e) {}")
 # chase camera (after patch_cockpit's horizon-stabilized version): keep the world-up horizon,
 # but smooth only the offset direction, so the camera no longer falls ~50 m behind at speed.
 patch("js/volo.js",

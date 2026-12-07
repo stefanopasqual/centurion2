@@ -61,7 +61,7 @@ const REGIONS = [["Piemonte",[[[[7.13598,45.28007],[7.10965,45.32707],[7.16444,4
   }
   function project(p,v,w,h){return [w/2+(p[0]-v.cx)*v.scale,h/2+(p[1]-v.cy)*v.scale];}
   function makeMap(host){
-    const el=document.createElement("section");el.id="vl-italy-minimap";
+    const el=document.createElement("section");el.id="vl-italy-minimap";el.hidden=true;
     el.setAttribute("aria-label","Mappa della posizione nel gioco");
     el.innerHTML='<button type="button" class="im-toggle" aria-pressed="false" title="Espandi alla panoramica nazionale">MAPPA LOCALE <span>＋</span></button><canvas aria-label="Cartina geografica e posizione simulata" role="img"></canvas><div class="im-location"></div><div class="im-coords"></div><a class="im-credit" href="https://github.com/guglielmo/geojson-italy" target="_blank" rel="noopener noreferrer">ISTAT · CC BY 4.0</a>';
     host.appendChild(el);
@@ -107,11 +107,12 @@ const REGIONS = [["Piemonte",[[[[7.13598,45.28007],[7.10965,45.32707],[7.16444,4
       coords.textContent=Math.abs(s.lat).toFixed(3)+(s.lat>=0?"°N":"°S")+"  "+Math.abs(s.lon).toFixed(3)+(s.lon>=0?"°E":"°W");
     }
     function update(sample,now=performance.now()){
+      const wasHidden=el.hidden;
       el.hidden=!sample||![sample.lat,sample.lon].every(Number.isFinite);
       if(el.hidden)return;
       lastSample=sample;
       if(now-lastTrail>=1000){trail.push(mercator(sample.lat,sample.lon));if(trail.length>120)trail.shift();lastTrail=now;}
-      if(now-last>=250){last=now;draw(sample);}
+      if(wasHidden||now-last>=250){last=now;draw(sample);}
     }
     button.addEventListener("click",()=>{national=!national;el.classList.toggle("expanded",national);
       button.setAttribute("aria-pressed",String(national));button.innerHTML=national?"ITALIA <span>−</span>":"MAPPA LOCALE <span>＋</span>";
