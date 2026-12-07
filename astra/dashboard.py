@@ -112,7 +112,7 @@ class Dashboard:
         def row(names):
             lay = Layout()
             lay.split_row(*[Layout(self._pane(n)) for n in names],
-                          *[Layout(Text("")) for _ in range(cols - len(names))])
+                          *[Layout(Text(" ")) for _ in range(cols - len(names))])
             return lay
 
         center = Layout()
