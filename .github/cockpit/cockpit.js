@@ -209,7 +209,7 @@ window.CENTURION_COCKPIT = (() => {
     for(const material of materials){if(material.map)material.map.dispose();material.dispose();}
     world.remove(shell);arcadeShells.delete(world);
   }
-  function arcadeShell(world, active, eye, attitude, readings){
+  function arcadeShell(world, active, eye, attitude, readings, frameOnly=false){
     if(!world)return;
     let shell=arcadeShells.get(world);
     if(!active){if(shell)shell.visible=false;return;}
@@ -218,7 +218,6 @@ window.CENTURION_COCKPIT = (() => {
       const material=(color,roughness=.65)=>new THREE.MeshStandardMaterial({color,roughness,metalness:.18});
       const dark=material(0x171b1c), trim=material(0x373d40), edge=material(0x777d7c), rubber=material(0x25282a);
       const screen=new THREE.MeshBasicMaterial({color:0x10251e});
-      const glow=new THREE.MeshBasicMaterial({color:0x83cea5});
       const glass=new THREE.MeshBasicMaterial({color:0x80c9a9,transparent:true,opacity:.10,depthWrite:false,side:THREE.DoubleSide});
       const block=(w,h,d,x,y,z,m)=>{
         const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);
@@ -234,10 +233,11 @@ window.CENTURION_COCKPIT = (() => {
       // Low side rails leave the sky above the pilot completely open.
       for(const sign of [-1,1]){
         const points=[[sign*.63,-.23,-.55],[sign*.58,-.26,.05],[sign*.48,-.30,.65],[sign*.30,-.29,1.10]];
-        for(let i=1;i<points.length;i++){rail(points[i-1],points[i],.035,trim);rail([points[i-1][0],points[i-1][1]+.04,points[i-1][2]],[points[i][0],points[i][1]+.04,points[i][2]],.009,edge);}
+        for(let i=1;i<points.length;i++){rail(points[i-1],points[i],.052,trim);rail([points[i-1][0],points[i-1][1]+.04,points[i-1][2]],[points[i][0],points[i][1]+.04,points[i][2]],.009,edge);}
         block(.26,.17,.92,sign*.55,-.53,.1,dark);
         for(let i=0;i<5;i++)block(.055,.014,.032,sign*.52,-.437,-.22+i*.12,rubber);
       }
+      const panelStart=shell.children.length;
       // Sculpted dark instrument panel and glareshield.
       block(.96,.40,.12,0,-.46,.83,dark);
       block(.99,.045,.30,0,-.255,.78,rubber);
@@ -269,15 +269,14 @@ window.CENTURION_COCKPIT = (() => {
       for(const sign of [-1,1])rail([sign*.145,-.26,.98],[sign*.145,.045,.98],.007,trim);
       rail([-.15,-.26,.98],[.15,-.26,.98],.018,dark);
       block(.20,.045,.15,0,-.272,.94,dark);
-      // A restrained tint along the canopy edges, without an overhead arch.
-      for(const sign of [-1,1]){
-        rail([sign*.59,-.19,-.4],[sign*.53,-.23,.25],.006,glow);
-        rail([sign*.53,-.23,.25],[sign*.38,-.24,.81],.006,glow);
-      }
+      // Hide duplicate artwork when a decorative imported panel is available.
+      shell.userData.panel=shell.children.slice(panelStart);
       shell.userData.displays=displays;shell.userData.readingKey="";
       arcadeShells.set(world,shell);world.add(shell);
     }
     shell.visible=true;shell.position.copy(eye);shell.quaternion.copy(attitude);
+    for(const o of shell.userData.panel)o.visible=!frameOnly;
+    if(frameOnly)return;
     // Generic game speed and altitude readouts, not F-16 avionics.
     const values=[Math.round(readings.kt||0),Math.round((readings.alt||0)/10)*10];
     const key=values.join("/");

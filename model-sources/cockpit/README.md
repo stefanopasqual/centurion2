@@ -22,5 +22,5 @@ Run `python .github/cockpit/test_stage_arcade_asset.py`. A browser/mobile visual
 by rukh (CC BY 4.0, https://sketchfab.com/3d-models/f-16-block-5052-cockpit-progress-preview-d4e750b685d14a7a977f83a99b41e979):
 2,267,648 bytes, 170 meshes, 39,710 triangles, 10 embedded images, KHR_materials_specular.
 Source axes: nose toward -X, +Y up, about 0.5 units wide. `.github/cockpit/arcade_asset.js` rotates it
-to the engine (+Z forward), scales x2 to metres, places the pilot eye at the origin and swaps the PBR
-materials for dimmed unlit ones (the game scene has no environment map). The credit link is shown while it is in view.
+to the engine (+Z forward), scales x2 to metres, places the pilot eye at the origin and retains the original lit materials with reduced metallic reflectance, and keeps the decorative side frame visible.
+The viewing point is moved back from the partial dashboard to avoid clipping. The credit link is shown while it is in view.

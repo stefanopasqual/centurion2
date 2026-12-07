@@ -35,6 +35,15 @@ check('one shell with two displays and finite geometry',()=>{C.arcadeShell(scene
 const shell=scene.children[0], displays=shell.userData.displays;
 check('display values update and are reused',()=>{assert(displays[0].ctx.calls.includes('123'));assert(displays[1].ctx.calls.includes('1230'));assert(displays.every(d=>d.tex.needsUpdate));const counts=displays.map(d=>d.ctx.calls.length);C.arcadeShell(scene,true,new Vector(1,2,3),attitude,readings);assert.equal(scene.children[0],shell);assert.equal(scene.children.length,1);assert.deepEqual(displays.map(d=>d.ctx.calls.length),counts);C.arcadeShell(scene,true,eye,attitude,{kt:130,alt:1428});assert(displays[0].ctx.calls.includes('130'));assert(displays[1].ctx.calls.includes('1430'))});
 check('hide, restore, and separate scene isolation',()=>{C.arcadeShell(scene,false);assert.equal(shell.visible,false);C.arcadeShell(other,true,eye,attitude,readings);assert.notEqual(other.children[0],shell);assert.equal(shell.visible,false);C.arcadeShell(scene,true,eye,attitude,readings);assert.equal(shell.visible,true);assert.equal(scene.children[0],shell)});
+check('imported panel mode keeps the frame but hides duplicate instruments',()=>{
+  C.arcadeShell(scene,true,eye,attitude,readings,true);
+  assert(shell.userData.panel.length>0);
+  assert(shell.userData.panel.every(n=>!n.visible));
+  assert(shell.children.some(n=>n.visible&&!shell.userData.panel.includes(n)));
+  C.arcadeShell(scene,true,eye,attitude,readings);
+  assert(shell.userData.panel.every(n=>n.visible));
+  assert.equal(scene.children.length,1);
+});
 const mats=new Set(shell.children.map(n=>n.material));
 check('dispose each geometry, shared material and texture once',()=>{C.disposeArcadeShell(scene);C.disposeArcadeShell(scene);assert.equal(scene.children.length,0);for(const n of shell.children)assert.equal(n.geometry.disposed,1);for(const m of mats){assert.equal(m.disposed,1);if(m.map)assert.equal(m.map.disposed,1)}assert.equal(other.children.length,1)});
 check('50 recreate/dispose cycles without stale scene children',()=>{for(let i=0;i<50;i++){C.arcadeShell(scene,true,eye,attitude,readings);assert.equal(scene.children.length,1);C.disposeArcadeShell(scene);assert.equal(scene.children.length,0)}});
