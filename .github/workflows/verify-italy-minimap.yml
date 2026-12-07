@@ -27,7 +27,7 @@ jobs:
           tmp=$(mktemp -d)
           mkdir -p "$tmp/js"
           printf '%s\n' '<html><head></head></html>' > "$tmp/index.html"
-          printf '%s\n' '// ITALIA_NATIVE_BEGIN' '// ITALIA_ARCADE_BEGIN' '  function aggiornaUi() {}' 'function distruggiScena() {}' > "$tmp/js/volo.js"
+          printf '%s\n' '// ITALIA_NATIVE_BEGIN' '// ITALIA_ARCADE_BEGIN' '  function disegnaHud() { disegnaHudBase(); arcadeHud(); }' 'function distruggiScena() {}' > "$tmp/js/volo.js"
           python3 .github/maps/patch_italy_minimap.py "$tmp"
           node --check "$tmp/js/volo.js"
           node .github/maps/test_italy_minimap.cjs "$tmp"
