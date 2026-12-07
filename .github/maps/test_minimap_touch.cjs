@@ -50,6 +50,46 @@ const markup=source.match(/ov\.innerHTML = \x60([\s\S]*?)\x60;/)[1];
    }
    await page.evaluate(()=>{italyScenario=null;italyArcade=false;disegnaHud();});
    assert.equal(await page.locator("#vl-italy-minimap").count(),0);
+   // Exercise actual rotor input module with original flight markup and CSS.
+   const rotorStyle=fs.readFileSync(path.join(__dirname,"../freeflight/patch_rotor_view.py"),"utf8").match(/<style id="rotor-view-style">([\s\S]*?)<\/style>/)[1];
+   await page.addStyleTag({content:rotorStyle});
+   await page.addScriptTag({path:path.join(__dirname,"../freeflight/rotor_view.js")});
+   await page.evaluate(()=>{
+     ov.querySelector("#vl-menu").classList.add("hidden");
+     ov.classList.remove("vl-arcade","vl-italia");
+     ov.classList.add("touch","vl-rotorcraft");
+     window.rotorState={yaw:0,coll:.64,history:[]};
+     window.rotorControls=CENTURION_ROTOR_VIEW.mount(ov,v=>{rotorState.yaw=v;rotorState.history.push(v)},v=>{rotorState.coll=v});
+     rotorControls.sync(true,.64);
+   });
+   const rotorPanel=page.locator("#vl-rotor-controls"),pedal=page.locator("#vl-rotor-pedals"),coll=page.locator("#vl-collective");
+   assert(await rotorPanel.isVisible());
+   assert(!(await page.locator("#vl-manetta").isVisible()));
+   assert.equal(await page.locator("#vl-stickzona .vl-hint").textContent(),"CICLICO");
+   const pb=await pedal.boundingBox(),cb=await coll.boundingBox();
+   assert(pb&&cb&&pb.height>=30&&cb.height>=30);
+   const point=(b,id)=>({x:b.x+b.width*.8,y:b.y+b.height/2,id});
+   const pp=point(pb,2),cp=point(cb,1);
+   for(const p of [pp,cp])assert(await page.evaluate(p=>!!document.elementFromPoint(p.x,p.y)?.closest("#vl-rotor-controls"),p),"rotor control obstructed");
+   if(opts.hasTouch){
+     const cdp=await ctx.newCDPSession(page);
+     await cdp.send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[pp]});
+     assert(await page.evaluate(()=>rotorState.yaw>.5));
+     await cdp.send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[pp,cp]});
+     assert(await page.evaluate(()=>rotorState.yaw>.5&&rotorState.coll>.75));
+     await cdp.send("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});
+     await cdp.detach();
+   }else{
+     await page.mouse.click(cp.x,cp.y);
+     await page.mouse.move(pp.x,pp.y);await page.mouse.down();
+     assert(await page.evaluate(()=>rotorState.yaw>.5));await page.mouse.up();
+   }
+   assert(await page.evaluate(()=>rotorState.yaw===0&&rotorState.coll>.75));
+   await page.evaluate(()=>{rotorControls.sync(true,.8,false)});
+   assert(!(await rotorPanel.isVisible()));
+   await page.evaluate(()=>{rotorControls.sync(false,.5);ov.classList.remove("vl-rotorcraft")});
+   assert(!(await rotorPanel.isVisible()));assert.equal(await page.locator("#vl-stickzona .vl-hint").textContent(),"CLOCHE");
+   console.log("PASS "+name+" independent helicopter collective/pedals and jet UI reset");
    assert.deepEqual(errors,[]);
    await ctx.close();
   }

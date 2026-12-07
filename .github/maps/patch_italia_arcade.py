@@ -28,7 +28,7 @@ helper = r'''
   // ITALIA_ARCADE_BEGIN
   let italyArcade = false, italyArcadeNext = false;
   const ARC_R = 420;
-  const arcadeRace = cfg => cfg?.arcadeMode === "race";
+  const arcadeRace = cfg => cfg?.arcadeMode === "race" && !AEREI[cfg.aereo]?.rotorcraft;
   const arcadeF16View = (active, state) => !!(active && state?.cfg?.aereo === "F16" && state.cam === "cockpit" && state.pl?.vivo && !state.seqCam && !state.cineCam);
   function syncArcadeF16(){
     const C=window.CENTURION_COCKPIT;
@@ -57,7 +57,7 @@ helper = r'''
     }
     return out;
   }
-  const arcadeJets = () => Object.keys(AEREI).filter(k => !AEREI[k].drone && !AEREI[k].rotorcraft && !AEREI[k].nonArmato && k !== "A10");
+  const arcadeAirframes = () => Object.keys(AEREI).filter(k => AEREI[k].rotorcraft || (!AEREI[k].drone && !AEREI[k].nonArmato && k !== "A10"));
   function apriItaliaArcade() { if (attivo()) chiudi(); italyArcadeNext = true; apriItalia(); }
   function italyStart(P) {
     const mont = S.cfg.partenza === "mont";
@@ -65,7 +65,7 @@ helper = r'''
     const site = italySite(), s0 = toXZ(site.c[0], site.c[1]);
     // The fictional unarmed rotorcraft must not inherit fixed-wing arcade spawn speed.
     const A = AEREI[S.cfg.aereo];
-    if(A?.rotorcraft && A.nonArmato){
+    if(A?.rotorcraft){
       P.pos = V3(s0.x, Math.max(site.alt,quotaSuolo(s0.x,s0.z)+120), s0.z);
       P.vel = V3(0,0,0);
       P.Q = quatDaAssetto(site.hdg,0,0); P.aTerra=false; P.carrello=true;
@@ -196,7 +196,7 @@ helper = r'''
         '<tr><td>Tempo residuo</td><td>' + A.left.toFixed(1) + ' s</td></tr>' +
         '<tr><td><b>Punti</b></td><td><b>' + total + '</b></td></tr>' +
         '<tr><td>Record</td><td>' + best + '</td></tr></table>' : '<table class="vl-tab"><tr><td>Tempo di volo</td><td>' + (S.t / 60).toFixed(1) + ' min</td></tr></table>') +
-        '<div class="vl-azioni"><button class="vl-go" id="vl-ancora">' + (A ? 'RIGIOCA' : 'VOLA ANCORA') + ' ▶</button><button class="vl-sec" id="vl-menu-f">Cambia jet</button><button class="vl-sec" id="vl-esci3">Esci</button></div></div>';
+        '<div class="vl-azioni"><button class="vl-go" id="vl-ancora">' + (A ? 'RIGIOCA' : 'VOLA ANCORA') + ' ▶</button><button class="vl-sec" id="vl-menu-f">Cambia velivolo</button><button class="vl-sec" id="vl-esci3">Esci</button></div></div>';
       m.classList.remove("hidden");
       m.querySelector("#vl-ancora").onclick = () => { m.classList.add("hidden"); avvia(S.cfg); };
       m.querySelector("#vl-menu-f").onclick = () => { distruggiScena(); menuIniziale(); };
@@ -209,10 +209,10 @@ patch("  // ITALIA_NATIVE_END", helper + "  // ITALIA_NATIVE_END")
 
 # --- fast unarmed jets in the Italy aircraft list -------------------------------------------
 patch("return italyAirframes.includes(id) && AEREI[id]?.nonArmato === true && !AEREI[id]?.drone;",
-      "if (italyArcade) return arcadeJets().includes(id);\n    return italyAirframes.includes(id) && AEREI[id]?.nonArmato === true && !AEREI[id]?.drone;")
-patch("italyAirframes.find(italyAllowed)", "(italyArcade ? arcadeJets() : italyAirframes).find(italyAllowed)")
+      "if (italyArcade) return arcadeAirframes().includes(id);\n    return italyAirframes.includes(id) && AEREI[id]?.nonArmato === true && !AEREI[id]?.drone;")
+patch("italyAirframes.find(italyAllowed)", "(italyArcade ? arcadeAirframes() : italyAirframes).find(italyAllowed)")
 patch('return {aereo, base:"ITALIA-CIV", nemici:0, sam:false, diff:"recluta",',
-      'return {aereo, base:"ITALIA-CIV", nemici:0, sam:false, diff:"recluta", ...(italyArcade ? {arcadeMode: arcadeRace(cfg) ? "race" : "fly"} : {}),')
+      'return {aereo, base:"ITALIA-CIV", nemici:0, sam:false, diff:"recluta", ...(italyArcade ? {arcadeMode: arcadeRace({...cfg,aereo}) ? "race" : "fly"} : {}),')
 patch("partenza:cfg.partenza===\"pista\"?\"pista\":\"volo\",",
       "partenza:cfg.partenza===\"mont\"?\"mont\":cfg.partenza===\"pista\"&&!italyArcade?\"pista\":\"volo\",")
 
@@ -241,7 +241,7 @@ patch("ov.classList.toggle(\"vl-italia\", !!italyScenario);",
 patch("${italyScenario ? \"ITALIA HD\" : \"FREE FLIGHT\"}",
       "${italyArcade ? \"ITALIA ARCADE\" : italyScenario ? \"ITALIA HD\" : \"FREE FLIGHT\"}")
 patch("\"Volo libero · comandi e viste originali · scenario non armato\"",
-      "(italyArcade ? \"Volo libero immersivo · sfida a tempo opzionale · jet senza armi\" : \"Volo libero · comandi e viste originali · scenario non armato\")")
+      "(italyArcade ? \"Volo libero immersivo · sfida a tempo per jet · volo elicotteri senza armi\" : \"Volo libero · comandi e viste originali · scenario non armato\")")
 patch(", [\"pista\", italyScenario ? \"Pista immaginaria\" : \"Sulla pista di Taccola\"]",
       ", ...(italyScenario ? [[\"mont\", \"In volo · Montebelluna\"]] : []), ...(italyArcade ? [] : [[\"pista\", italyScenario ? \"Pista immaginaria\" : \"Sulla pista di Taccola\"]])")
 patch("const carico = () => { const A = AEREI[p.aereo]||AEREI.F16;",
@@ -267,5 +267,20 @@ patch("function fineMissione(titolo, motivo) {", "function fineMissione(titolo, 
 patch("messaggio(cfg.ora === \"notte\" ? \"NOTTE · NVG: tasto N\" : italyScenario ? \"VOLO LIBERO · ROMA\"",
       "messaggio(cfg.ora === \"notte\" ? \"NOTTE · NVG: tasto N\" : italyArcade ? (arcadeRace(cfg) ? \"VIA! ATTRAVERSA LE PORTE\" : \"VOLO LIBERO · ARCADE\") : italyScenario ? (cfg.partenza === \"mont\" ? \"VOLO LIBERO · MONTEBELLUNA\" : \"VOLO LIBERO · ROMA\")")
 
+# Rotorcraft instructions must be chosen before the generic Italy and fighter help.
+patch("function istruzioniHtml() {",
+      '''function istruzioniHtml(aircraft) {
+    if(AEREI[aircraft || S?.cfg?.aereo]?.rotorcraft) return '<div class="vl-help"><h4>ELICOTTERO · comandi di gioco</h4><p><b>Ciclico:</b> joystick a sinistra, avanti/indietro e laterale. <b>Collettivo:</b> cursore separato 0–100%, mantiene il valore al rilascio. <b>Pedaliera:</b> imbardata sinistra/destra, ritorna al centro. Su tastiera: WASD/frecce, Q/E, R/F; gamepad: stick, dorsali, grilletti. V: visuale; P/Esc: pausa. In Italia Arcade gli elicotteri volano in modalità libera non armata.</p></div>';''')
+patch('<div>${istruzioniHtml()}</div></div>', '<div id="vl-istruzioni">${istruzioniHtml(p.aereo)}</div></div>')
+patch('const carico = () => { const A = AEREI[p.aereo]||AEREI.F16;',
+      '''const carico = () => { const A = AEREI[p.aereo]||AEREI.F16;
+      const help=m.querySelector("#vl-istruzioni");if(help)help.innerHTML=istruzioniHtml(p.aereo);
+      const touch=m.querySelector('[data-k="comandi"][data-v="touch"]');if(touch)touch.textContent=A.rotorcraft?"Ciclico touch":"Cloche touch";
+      if(italyArcade){
+        const race=m.querySelector('[data-k="arcadeMode"][data-v="race"]'),fly=m.querySelector('[data-k="arcadeMode"][data-v="fly"]');
+        if(race)race.disabled=!!A.rotorcraft;
+        if(A.rotorcraft&&p.arcadeMode==="race"){p.arcadeMode="fly";salvaPref(p);if(race)race.classList.remove("on");if(fly)fly.classList.add("on");}
+        if(A.rotorcraft){m.querySelector("#vl-carico").textContent=A.nome+" · VOLO LIBERO NON ARMATO · ciclico, collettivo e pedaliera";return;}
+      }''')
 p.write_text(s, encoding="utf-8")
 print("PASS: Italia Arcade free flight + optional gate race; unarmed jets, original controls and cameras")

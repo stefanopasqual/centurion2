@@ -90,3 +90,16 @@ console.log("PASS visual F16 arcade cockpit gating and integration");
 
 // Exercise the actual staged cockpit module before deployment.
 require('node:child_process').execFileSync(process.execPath,[path.join(__dirname,'../cockpit/test_arcade_shell.cjs'),path.join(root,'js/cockpit.js')],{stdio:'inherit'});
+
+
+// The rotorcraft are selectable for recreational free flight, not the jet race.
+const selectorLine=uiSrc.split("\n").find(x=>x.includes("const arcadeAirframes ="));
+const raceLine=uiSrc.split("\n").find(x=>x.includes("const arcadeRace ="));
+assert(selectorLine&&raceLine);
+const catalog={F16:{},MH6:{rotorcraft:true,nonArmato:true},UH60:{rotorcraft:true},UAV:{drone:true},A380:{nonArmato:true},A10:{}};
+const checks=vm.runInNewContext(selectorLine+"\n"+raceLine+"\n({list:arcadeAirframes(),mh6:arcadeRace({aereo:'MH6',arcadeMode:'race'}),uh60:arcadeRace({aereo:'UH60',arcadeMode:'race'}),jet:arcadeRace({aereo:'F16',arcadeMode:'race'})})",{AEREI:catalog});
+assert.equal(JSON.stringify(checks.list),JSON.stringify(["F16","MH6","UH60"]));
+assert.equal(checks.mh6,false);assert.equal(checks.uh60,false);assert.equal(checks.jet,true);
+assert(uiSrc.includes('istruzioniHtml(p.aereo)')&&uiSrc.includes('race.disabled=!!A.rotorcraft'));
+assert(uiSrc.includes('if(A?.rotorcraft){')&&uiSrc.includes('P.vel = V3(0,0,0);'));
+console.log("PASS MH6/UH60 arcade free flight selector, rotor-specific help and jet-only race");

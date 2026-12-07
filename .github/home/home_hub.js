@@ -101,7 +101,7 @@
     italyArcade.type = 'button';
     italyArcade.id = 'btn-italia-arcade';
     italyArcade.className = 'home-card';
-    italyArcade.innerHTML = '<span class="big">' + toppa('#b0472a','#ffd84d','<circle cx="32" cy="32" r="13" fill="none" stroke="#f4f8ff" stroke-width="4"/><path d="M13 32H20M44 32H51M32 13V20M32 44V51" stroke="#f4f8ff" stroke-width="3" stroke-linecap="round"/>') + '</span><b>ITALIA ARCADE</b><small>Corsa tra le porte · jet veloci senza armi · Roma e Italia</small>';
+    italyArcade.innerHTML = '<span class="big">' + toppa('#b0472a','#ffd84d','<circle cx="32" cy="32" r="13" fill="none" stroke="#f4f8ff" stroke-width="4"/><path d="M13 32H20M44 32H51M32 13V20M32 44V51" stroke="#f4f8ff" stroke-width="3" stroke-linecap="round"/>') + '</span><b>ITALIA ARCADE</b><small>Volo libero jet ed elicotteri · porte a tempo solo jet · senza armi</small>';
     italyArcade.addEventListener('click', () => {
       if(window.CENTURION_ITALIA_HD) window.CENTURION_ITALIA_HD.openArcade();
       else window.alert('Italia Arcade non ancora caricata.');
