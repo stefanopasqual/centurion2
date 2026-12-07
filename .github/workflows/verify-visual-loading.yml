@@ -1,0 +1,30 @@
+name: Verify visual loading recovery
+on:
+  pull_request:
+    paths:
+      - '.github/models/**'
+      - '.github/maps/patch_italy_minimap.py'
+      - '.github/maps/italy_minimap.js'
+      - '.github/sar/patch_sar.py'
+      - '.github/workflows/verify-visual-loading.yml'
+  push:
+    branches: [main]
+    paths:
+      - '.github/models/**'
+      - '.github/maps/patch_italy_minimap.py'
+      - '.github/maps/italy_minimap.js'
+      - '.github/sar/patch_sar.py'
+      - '.github/workflows/verify-visual-loading.yml'
+permissions:
+  contents: read
+jobs:
+  visual-loading:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          node --check .github/models/gltf_retry.js
+          node .github/models/test_gltf_retry.cjs
+          node --check .github/maps/italy_minimap.js
+          node .github/maps/test_italy_minimap.cjs
+          python3 -m py_compile .github/models/patch_render.py .github/maps/patch_italy_minimap.py .github/sar/patch_sar.py

@@ -519,6 +519,7 @@ jobs:
           python3 .github/maps/patch_italia_terrain.py extracted/site
           python3 .github/maps/patch_italy_minimap.py extracted/site
           node .github/maps/test_italy_minimap.cjs extracted/site
+          node .github/models/test_gltf_retry.cjs extracted/site
           node --check extracted/site/js/volo.js
       - name: Test Free Flight map selector
         run: |

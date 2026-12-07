@@ -22,14 +22,14 @@ helper = '''
   let italyMinimap = null;
   function syncItalyMinimap() {
     // Shared by both unarmed recreational Italy modes; never use device location.
-    if (!italyScenario || !S || !S.pl || S.menu || S.fine || S.pausa || !S.pl.vivo) {
+    if (!italyScenario || !S || !S.pl || S.menu || S.fine || !S.pl.vivo) {
       if (italyMinimap) italyMinimap.update(null);
       return;
     }
     const M = window.CENTURION_ITALY_MINIMAP;
     if (!M) return;
     const P = S.pl, geo = M.worldToGeo(P.pos.x, P.pos.z, TERRA.lat0, TERRA.lon0);
-    if (!geo) return;
+    if (!geo) { if (italyMinimap) italyMinimap.update(null); return; }
     if (!italyMinimap) italyMinimap = M.makeMap(ov);
     const fwd = V3(0,0,1).applyQuaternion(P.Q);
     italyMinimap.update({...geo,heading:Math.atan2(fwd.x,-fwd.z)*R2D});
@@ -45,16 +45,16 @@ html = index.read_text(encoding="utf-8")
 if html.count("</head>") != 1:
     raise RuntimeError("Missing HTML head")
 style = """<style id="italy-minimap-style">
-#vl-italy-minimap{position:absolute;top:56px;right:max(8px,env(safe-area-inset-right));z-index:12;width:min(180px,23vw);color:#eaf4f5;background:rgba(12,26,34,.93);border:1px solid #718894;border-radius:8px;overflow:hidden;font:11px system-ui,sans-serif;pointer-events:auto;box-shadow:0 3px 14px #0006;touch-action:manipulation}
-#vl-italy-minimap[hidden],#volo:not(.vl-italia) #vl-italy-minimap,#volo.verticale #vl-italy-minimap{display:none!important}
+#vl-italy-minimap{position:absolute;top:56px;right:max(8px,env(safe-area-inset-right));z-index:40;width:clamp(132px,23vw,180px);color:#eaf4f5;background:rgba(12,26,34,.93);border:1px solid #718894;border-radius:8px;overflow:hidden;font:11px system-ui,sans-serif;pointer-events:auto;box-shadow:0 3px 14px #0006;touch-action:manipulation}
+#vl-italy-minimap[hidden],#volo.verticale #vl-italy-minimap{display:none!important}
 #vl-italy-minimap.expanded{width:min(310px,40vw)}
 #vl-italy-minimap button{display:flex;justify-content:space-between;width:100%;border:0;background:#172e3b;color:white;padding:7px 8px;font:700 10px system-ui;cursor:pointer}
-#vl-italy-minimap canvas{display:block;width:100%;height:auto;aspect-ratio:1.55}
-#vl-italy-minimap.expanded canvas{aspect-ratio:1.15;max-height:42vh}
+#volo #vl-italy-minimap canvas{display:block!important;position:relative!important;inset:auto!important;width:100%!important;height:108px!important;max-width:100%;pointer-events:none}
+#volo #vl-italy-minimap.expanded canvas{height:min(240px,42vh)!important}
 #vl-italy-minimap .im-location{font-weight:700;padding:4px 6px 1px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #vl-italy-minimap .im-coords{padding:1px 6px;font-size:10px;font-variant-numeric:tabular-nums;white-space:nowrap}
 #vl-italy-minimap .im-credit{display:block;text-align:right;color:#bbcbd1;font-size:9px;padding:1px 6px 4px}
-@media (max-height:430px){#vl-italy-minimap{top:48px;width:min(148px,23vw)}#vl-italy-minimap.expanded{width:min(248px,38vw)}#vl-italy-minimap button{padding:5px 6px}}
+@media (max-height:430px){#vl-italy-minimap{top:48px;width:clamp(124px,23vw,148px)}#volo #vl-italy-minimap canvas{height:84px!important}#volo #vl-italy-minimap.expanded canvas{height:min(180px,42vh)!important}#vl-italy-minimap.expanded{width:min(248px,38vw)}#vl-italy-minimap button{padding:5px 6px}}
 </style>
 <script src="js/italy_minimap.js"></script>
 """
