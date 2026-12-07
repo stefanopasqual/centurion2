@@ -59,6 +59,26 @@ const ctx={S:{cfg:{aereo:'MH6',partenza:'mont'},thr:1},AEREI:{MH6:spec},italyArc
 vm.runInNewContext(start+'italyStart(P);',ctx);
 check('Italy spawn does not inherit jet speed',ctx.P.vel.x===0&&ctx.P.vel.y===0&&ctx.P.vel.z===0&&ctx.S.thr===spec.collectiveHover&&ctx.P.carrello,
  {velocity:ctx.P.vel,collective:ctx.S.thr});
+// The same aircraft keeps its original input response outside Arcade.
+const modeFunctions=src.slice(src.indexOf('  function rotorArcadeActive(){'),src.indexOf('  function fisicaElicottero(dt){'));
+assert(modeFunctions.includes('function rotorFlightProfile'));
+const modes={spec};
+vm.createContext(modes);
+vm.runInContext(modeFunctions+'\nthis.choose=()=>rotorFlightProfile(spec,rotorArcadeActive());',modes);
+const direct=modes.choose();
+assert.equal(direct.arcadeInput,false);
+modes.italyArcade=false;
+assert.equal(modes.choose().arcadeInput,false);
+modes.italyArcade=true;
+assert.equal(modes.choose(),spec);
+check('mode-scoped arcade input preserves the original flight profile',spec.arcadeInput&&direct.arcadeInput===false,{freeFlight:direct.arcadeInput,arcade:spec.arcadeInput});
+assert.deepEqual(Object.keys(direct),Object.keys(spec));
+assert(Object.keys(spec).every(k=>k==='arcadeInput'||direct[k]===spec[k]));
+const raw=heli.create(direct,initial),filtered=create();
+for(const state of [raw,filtered])heli.step(state,1/60,{collective:spec.collectiveHover,roll:.02},env);
+check('non-arcade input bypasses arcade deadzone without changing the arcade response',
+  raw.w[2]!==0&&raw.arcadeAxes.every(v=>v===0)&&filtered.arcadeAxes.every(v=>v===0)&&filtered.w[2]===0,
+  {freeFlight:'direct',arcade:'filtered'});
 const out=path.join(__dirname,'../blackhawk/reports');fs.mkdirSync(out,{recursive:true});
 fs.writeFileSync(path.join(out,'recreational-pilot.json'),JSON.stringify({commit:process.env.GITHUB_SHA||'local',kind:'scripted fictional gameplay QA',results,telemetry},null,2));
 console.log('RECREATIONAL PILOT FINAL '+results.length+'/'+results.length+' | '+telemetry.length+' samples');

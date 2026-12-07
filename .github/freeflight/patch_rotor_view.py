@@ -25,7 +25,7 @@ s=patch('if (!S || S.fine) return; S.pausa = on;',
 s=patch('function carrello() {',
         'function carrello() { if(S?.pl?.A?.rotorcraft)return;')
 s=patch('if (b(7)) S.thr = clamp(S.thr + dt * 0.5 * (p.buttons[7].value || 1), 0, 1); if (b(6)) S.thr = clamp(S.thr - dt * 0.5 * (p.buttons[6].value || 1), 0, 1);',
-        'const collectiveRate=S.pl.A.rotorcraft?.16:.5; if (b(7)) S.thr = clamp(S.thr + dt * collectiveRate * (p.buttons[7].value || 1), 0, 1); if (b(6)) S.thr = clamp(S.thr - dt * collectiveRate * (p.buttons[6].value || 1), 0, 1);')
+        'const collectiveRate=S.pl.A.rotorcraft&&rotorArcadeActive() ? .16 : .5; if (b(7)) S.thr = clamp(S.thr + dt * collectiveRate * (p.buttons[7].value || 1), 0, 1); if (b(6)) S.thr = clamp(S.thr - dt * collectiveRate * (p.buttons[6].value || 1), 0, 1);')
 s=patch("const _L=Math.max(15,S.camL||15);",'''if(P.A.rotorcraft&&window.CENTURION_ROTOR_VIEW){
       const size=S.camL>0?S.camL:(P.A.length||9);
       const f=CENTURION_ROTOR_VIEW.frame(size,camera.aspect,_fwd.x,_fwd.z,S.rotorChaseHeading);

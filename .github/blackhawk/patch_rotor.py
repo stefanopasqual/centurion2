@@ -35,12 +35,14 @@ patch('''    if(A.drone==="quad" || !P.aTerra)return fisica6(dt);''',
     if(A.drone==="quad" || !P.aTerra)return fisica6(dt);''')
 
 patch('''  function fisica6(dt){''',
-'''  function fisicaElicottero(dt){
+'''  function rotorArcadeActive(){return typeof italyArcade!=="undefined"&&!!italyArcade;}
+  function rotorFlightProfile(A,arcade){return A.arcadeInput&&!arcade?{...A,arcadeInput:false}:A;}
+  function fisicaElicottero(dt){
     const P=S.pl,A=P.A,In=S.in;
     if(!P.vivo||S.fine)return;
     const ground=quotaSuolo(P.pos.x,P.pos.z);
     if(!P.rotorSim){
-      P.rotorSim=CENTURION_HELI_FDM.create(A,{
+      P.rotorSim=CENTURION_HELI_FDM.create(rotorFlightProfile(A,rotorArcadeActive()),{
         r:P.pos.toArray(),v:P.vel.toArray(),
         q:[P.Q.x,P.Q.y,P.Q.z,P.Q.w],
         fuel:P.fuel,collective:S.thr

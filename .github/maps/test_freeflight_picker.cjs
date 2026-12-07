@@ -103,3 +103,18 @@ assert.equal(checks.mh6,false);assert.equal(checks.uh60,false);assert.equal(chec
 assert(uiSrc.includes('istruzioniHtml(p.aereo)')&&uiSrc.includes('race.disabled=!!A.rotorcraft'));
 assert(uiSrc.includes('if(A?.rotorcraft){')&&uiSrc.includes('P.vel = V3(0,0,0);'));
 console.log("PASS MH6/UH60 arcade free flight selector, rotor-specific help and jet-only race");
+
+// Assert the generated Free Flight runtime selects the profile by actual mode.
+assert(uiSrc.includes('CENTURION_HELI_FDM.create(rotorFlightProfile(A,rotorArcadeActive()),{'));
+assert(uiSrc.includes('const collectiveRate=S.pl.A.rotorcraft&&rotorArcadeActive() ? .16 : .5;'));
+const modeStart=uiSrc.indexOf('  function rotorArcadeActive(){'),modeEnd=uiSrc.indexOf('  function fisicaElicottero(dt){');
+assert(modeStart>=0&&modeEnd>modeStart);
+const modeCtx={profile:{rotorcraft:true,arcadeInput:true},italyArcade:false};
+vm.createContext(modeCtx);
+vm.runInContext(uiSrc.slice(modeStart,modeEnd)+'\nthis.profileForMode=()=>rotorFlightProfile(profile,rotorArcadeActive());',modeCtx);
+assert.equal(modeCtx.profileForMode().arcadeInput,false);
+modeCtx.italyArcade=true;
+assert.equal(modeCtx.profileForMode(),modeCtx.profile);
+modeCtx.italyArcade=false;
+assert.equal(modeCtx.profileForMode().arcadeInput,false);
+console.log('PASS generated mode-scoped rotorcraft input; Arcade unchanged, ordinary flight profile restored');
