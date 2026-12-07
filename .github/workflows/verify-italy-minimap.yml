@@ -1,0 +1,33 @@
+name: Verify recreational Italy minimap
+on:
+  pull_request:
+    paths:
+      - '.github/maps/italy_minimap.js'
+      - '.github/maps/patch_italy_minimap.py'
+      - '.github/maps/test_italy_minimap.cjs'
+      - '.github/workflows/verify-italy-minimap.yml'
+  push:
+    branches: [main]
+    paths:
+      - '.github/maps/italy_minimap.js'
+      - '.github/maps/patch_italy_minimap.py'
+      - '.github/maps/test_italy_minimap.cjs'
+      - '.github/workflows/verify-italy-minimap.yml'
+permissions:
+  contents: read
+jobs:
+  minimap:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          node --check .github/maps/italy_minimap.js
+          node .github/maps/test_italy_minimap.cjs
+          python3 -m py_compile .github/maps/patch_italy_minimap.py
+          tmp=$(mktemp -d)
+          mkdir -p "$tmp/js"
+          printf '%s\n' '<html><head></head></html>' > "$tmp/index.html"
+          printf '%s\n' '// ITALIA_NATIVE_BEGIN' '// ITALIA_ARCADE_BEGIN' '  function aggiornaUi() {}' 'function distruggiScena() {}' > "$tmp/js/volo.js"
+          python3 .github/maps/patch_italy_minimap.py "$tmp"
+          node --check "$tmp/js/volo.js"
+          node .github/maps/test_italy_minimap.cjs "$tmp"
