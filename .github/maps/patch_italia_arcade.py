@@ -40,7 +40,7 @@ helper = r'''
     if(P.obj)P.obj.visible=false;
     C.arcadeShell(scene,true,eye,P.Q,{kt:P.V*KT,alt:P.pos.y*FT});
     // Wide conventional perspective; no costly multi-camera fisheye pass on mobile.
-    camera.fov=mobile()?76:80;camera.updateProjectionMatrix();
+    camera.fov=camera.aspect>1.5?60:70;camera.updateProjectionMatrix();
   }
   // Montebelluna course flies higher: Monte Grappa (1775 m) is ~20 km from the town.
   const ARC_SITES = { volo: { c: [41.9028, 12.4964], alt: 1500, hdg: 0 }, mont: { c: [45.7767, 12.0436], alt: 2400, hdg: 0 } };

@@ -19,28 +19,29 @@
   }
   // Sketchfab F-16 cockpit: nose toward -X, +Y up, ~0.5 units wide, pilot eye near (1.30,1.12,0.857).
   // Engine: forward +Z, up +Y, metres. Rotate, scale to metres and put the pilot eye at the origin.
-  const SCALE = 2, EYE = [1.38, 1.20, 0.857], BRIGHT = 0.9;
+  // Move the virtual viewing point back from the decorative panel to avoid intersecting its meshes.
+  const SCALE = 2, EYE = [1.48, 1.23, 0.857];
   function fit(model) {
     if (model.scale?.setScalar) model.scale.setScalar(SCALE);
     if (model.rotation) model.rotation.y = Math.PI / 2;
     if (model.position?.set) model.position.set(-SCALE * EYE[2], -SCALE * EYE[1], SCALE * EYE[0]);
-    // The game has no environment map: PBR metal renders black, so use lit-free albedo, dimmed to a cabin tone.
-    if (typeof THREE.MeshBasicMaterial !== 'function') return;
-    const swap = new Map();
+    // Retain the source normals, textures, and lighting response. The scene
+    // has no environment map, so limit metallic reflectance and lift pure black.
+    const seen = new Set();
     model.traverse(o => {
-      if (!o.material) return;
-      const list = [].concat(o.material).map(m => {
-        if (!swap.has(m)) {
-          const b = new THREE.MeshBasicMaterial({
-            map: m.map || null, color: m.color ? m.color.clone().multiplyScalar(BRIGHT) : 0x999999,
-            side: THREE.DoubleSide, transparent: !!m.transparent, opacity: m.opacity ?? 1,
-            alphaTest: m.alphaTest || 0, depthWrite: m.depthWrite !== false });
-          if (m.emissiveMap) { b.map = b.map || m.emissiveMap; }
-          swap.set(m, b); m.dispose();
+      for (const m of [].concat(o.material || [])) {
+        if (seen.has(m)) continue;
+        seen.add(m);
+        if (typeof m.metalness === 'number') m.metalness = Math.min(m.metalness, 0.18);
+        if (!m.transparent && typeof m.roughness === 'number') m.roughness = Math.max(m.roughness, 0.48);
+        if (!m.transparent && !m.map && m.color) {
+          m.color.r = Math.max(m.color.r, 0.018);
+          m.color.g = Math.max(m.color.g, 0.018);
+          m.color.b = Math.max(m.color.b, 0.018);
         }
-        return swap.get(m);
-      });
-      o.material = Array.isArray(o.material) ? list : list[0];
+        if (m.transparent) m.depthWrite = false;
+        m.needsUpdate = true;
+      }
     });
   }
   C.arcadeShell = function(world, active, eye, attitude, readings) {
@@ -71,7 +72,8 @@
       } catch (_) { /* Synchronous loader failure: keep the existing cabin. */ }
     }
     if (!state?.model) return fallback.call(C, world, true, eye, attitude, readings);
-    fallback.call(C, world, false);
+    // The source is a partial panel, not a full cabin: retain only the surrounding frame.
+    fallback.call(C, world, true, eye, attitude, readings, true);
     state.model.position.copy(eye); state.model.quaternion.copy(attitude);
     state.model.visible = true; state.credit.hidden = false;
   };
