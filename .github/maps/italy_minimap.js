@@ -114,7 +114,14 @@ const REGIONS = [["Piemonte",[[[[7.13598,45.28007],[7.10965,45.32707],[7.16444,4
       if(now-lastTrail>=1000){trail.push(mercator(sample.lat,sample.lon));if(trail.length>120)trail.shift();lastTrail=now;}
       if(wasHidden||now-last>=250){last=now;draw(sample);}
     }
-    button.addEventListener("click",()=>{national=!national;el.classList.toggle("expanded",national);
+    // Make the entire map surface interactive without sending touch input to the flight controls.
+    for(const type of ["pointerdown","pointerup","touchstart","touchend"])el.addEventListener(type,e=>e.stopPropagation());
+    button.addEventListener("keydown",e=>{if(e.key===" "||e.key==="Enter")e.stopPropagation();});
+    el.addEventListener("click",e=>{
+      if(e.target.closest("a"))return;
+      e.stopPropagation();
+      if(el.hidden)return;
+      national=!national;el.classList.toggle("expanded",national);
       button.setAttribute("aria-pressed",String(national));button.innerHTML=national?"ITALIA <span>−</span>":"MAPPA LOCALE <span>＋</span>";
       button.title=national?"Torna alla mappa locale":"Espandi alla panoramica nazionale";
       if(lastSample)draw(lastSample);
