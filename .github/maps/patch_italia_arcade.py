@@ -93,6 +93,19 @@ helper = r'''
   function syncArcadeVisualGrade(){
     renderer?.domElement?.classList.toggle("centurion-arcade-natural", arcadeNaturalView(italyArcade && !!italyScenario,S));
   }
+  // Artistic aerial perspective, not weather or visibility modelling.
+  let arcadeLandscapeFog = null;
+  function renderArcadeLandscape(r, world, eye, active, state){
+    if(active) syncArcadeVisualGrade();
+    if (!arcadeNaturalView(active,state) || !THREE.Fog) return r.render(world,eye);
+    const original = world.fog;
+    const fog = arcadeLandscapeFog || (arcadeLandscapeFog = new THREE.Fog(0xc5d7e4,18000,120000));
+    if(original?.color) fog.color.copy(original.color);
+    else fog.color.set(0xc5d7e4);
+    world.fog = fog;
+    try { return r.render(world,eye); }
+    finally { world.fog = original; }
+  }
   function arcadeBuild() {
     syncArcadeVisualGrade();
     if (!italyArcade || !italyScenario) return;
@@ -118,7 +131,6 @@ helper = r'''
     arcadeRefresh();
   }
   function arcadeTick(dt) {
-    if (italyArcade) syncArcadeVisualGrade();
     const A = S && S.arc; if (!A || S.fine || !S.pl.vivo) return;
     const P = S.pl, g = A.gates[A.i]; A.left -= dt;
     const ax = A.prev.x, ay = A.prev.y, az = A.prev.z, bx = P.pos.x, by = P.pos.y, bz = P.pos.z;
@@ -265,6 +277,9 @@ patch("if (!cameraSequenza(dt)) aggiornaCameraBase(dt); scossaCamera(dt);",
       "if (!cameraSequenza(dt)) aggiornaCameraBase(dt); scossaCamera(dt); syncArcadeF16();")
 patch("hasInterior:!!(p.obj && CENTURION_COCKPIT.inspect(p.obj,S.cfg.aereo)?.hasInterior)",
       "hasInterior:arcadeF16View(italyArcade,S)||!!(p.obj && CENTURION_COCKPIT.inspect(p.obj,S.cfg.aereo)?.hasInterior)")
+# Normal 3D render only; retain the existing separate thermal path.
+patch("}else renderer.render(scene,camera);",
+      "}else renderArcadeLandscape(renderer,scene,camera,italyArcade && !!italyScenario,S);")
 # --- spawn, per-frame update, HUD, end screen -----------------------------------------------
 patch("P.M = 0; P.agl = 0; P.qbar = 0;", "if (italyScenario) italyStart(P);\n    P.M = 0; P.agl = 0; P.qbar = 0;")
 patch("creaGiocatore(); creaNemici(cfg.nemici || 0);", "creaGiocatore(); creaNemici(cfg.nemici || 0); arcadeBuild();")
