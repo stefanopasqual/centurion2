@@ -88,7 +88,13 @@ helper = r'''
       A.beams[i].visible = i === A.i;
     });
   }
+  // Earth-inspired display grade. No change to scenery data or aircraft state.
+  const arcadeNaturalView = (active, state) => !!(active && state?.cfg?.ora === "giorno" && !state.nvg && !state.thermalMode);
+  function syncArcadeVisualGrade(){
+    renderer?.domElement?.classList.toggle("centurion-arcade-natural", arcadeNaturalView(italyArcade && !!italyScenario,S));
+  }
   function arcadeBuild() {
+    syncArcadeVisualGrade();
     if (!italyArcade || !italyScenario) return;
     const P = S.pl;
     // Both arcade modes are unarmed; only the challenge creates gates or a timer.
@@ -112,6 +118,7 @@ helper = r'''
     arcadeRefresh();
   }
   function arcadeTick(dt) {
+    if (italyArcade) syncArcadeVisualGrade();
     const A = S && S.arc; if (!A || S.fine || !S.pl.vivo) return;
     const P = S.pl, g = A.gates[A.i]; A.left -= dt;
     const ax = A.prev.x, ay = A.prev.y, az = A.prev.z, bx = P.pos.x, by = P.pos.y, bz = P.pos.z;
@@ -253,7 +260,7 @@ patch("function istruzioniHtml() {",
 patch("function aggiornaCamera(dt) {",
       "function aggiornaCamera(dt) { if (S && S.cineCam) syncArcadeF16();")
 patch("function distruggiScena() {",
-      "function distruggiScena() { if (scene && window.CENTURION_COCKPIT) CENTURION_COCKPIT.disposeArcadeShell(scene);")
+      "function distruggiScena() { renderer?.domElement?.classList.remove(\"centurion-arcade-natural\"); if (scene && window.CENTURION_COCKPIT) CENTURION_COCKPIT.disposeArcadeShell(scene);")
 patch("if (!cameraSequenza(dt)) aggiornaCameraBase(dt); scossaCamera(dt);",
       "if (!cameraSequenza(dt)) aggiornaCameraBase(dt); scossaCamera(dt); syncArcadeF16();")
 patch("hasInterior:!!(p.obj && CENTURION_COCKPIT.inspect(p.obj,S.cfg.aereo)?.hasInterior)",
@@ -282,5 +289,14 @@ patch('const carico = () => { const A = AEREI[p.aereo]||AEREI.F16;',
         if(A.rotorcraft&&p.arcadeMode==="race"){p.arcadeMode="fly";salvaPref(p);if(race)race.classList.remove("on");if(fly)fly.classList.add("on");}
         if(A.rotorcraft){m.querySelector("#vl-carico").textContent=A.nome+" · VOLO LIBERO NON ARMATO · ciclico, collettivo e pedaliera";return;}
       }''')
+# Neutral daylight color balance, applied only to the 3D canvas, not HUD or menus.
+index = root / "index.html"
+html = index.read_text(encoding="utf-8")
+style = """<style id="arcade-natural-style">
+#volo.vl-arcade #vl-canvas.centurion-arcade-natural{filter:contrast(1.05) saturate(.94) brightness(1.04)}
+</style>"""
+if html.count("</head>") != 1 or 'id="arcade-natural-style"' in html:
+    raise RuntimeError("Arcade natural grade: unexpected index.html")
+index.write_text(html.replace("</head>", style + "</head>", 1), encoding="utf-8")
 p.write_text(s, encoding="utf-8")
-print("PASS: Italia Arcade free flight + optional gate race; unarmed jets, original controls and cameras")
+print("PASS: Italia Arcade free flight + optional gate race; original controls and cameras, scoped natural daylight grade")
