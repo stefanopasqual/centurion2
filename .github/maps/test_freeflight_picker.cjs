@@ -118,3 +118,19 @@ assert.equal(modeCtx.profileForMode(),modeCtx.profile);
 modeCtx.italyArcade=false;
 assert.equal(modeCtx.profileForMode().arcadeInput,false);
 console.log('PASS generated mode-scoped rotorcraft input; Arcade unchanged, ordinary flight profile restored');
+
+// Earth-inspired color grade must never leak to other modes or sensor views.
+const gradeLine=uiSrc.split("\n").find(x=>x.includes("const arcadeNaturalView ="));
+assert(gradeLine);
+const grade=vm.runInNewContext(gradeLine+"\narcadeNaturalView;");
+const day={cfg:{ora:"giorno"}};
+assert.equal(grade(true,day),true);
+assert.equal(grade(false,day),false);
+assert.equal(grade(true,null),false);
+assert.equal(grade(true,{cfg:{ora:"notte"}}),false);
+assert.equal(grade(true,{...day,nvg:true}),false);
+assert.equal(grade(true,{...day,thermalMode:1}),false);
+const visualHtml=fs.readFileSync(path.join(root,"index.html"),"utf8");
+assert(visualHtml.includes("#volo.vl-arcade #vl-canvas.centurion-arcade-natural"));
+assert(uiSrc.includes('classList.remove("centurion-arcade-natural")'));
+console.log("PASS isolated Arcade daylight visual grade");
