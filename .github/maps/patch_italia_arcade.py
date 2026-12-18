@@ -30,7 +30,12 @@ helper = r'''
   const ARC_R = 420;
   const arcadeRace = cfg => cfg?.arcadeMode === "race" && !AEREI[cfg.aereo]?.rotorcraft;
   const arcadeF16View = (active, state) => !!(active && state?.cfg?.aereo === "F16" && state.cam === "cockpit" && state.pl?.vivo && !state.seqCam && !state.cineCam);
+  let arcadeExhaust = null;
   function syncArcadeF16(){
+    if (italyArcade && S && scene) {
+      if (!arcadeExhaust) arcadeExhaust = makeArcadeExhaust(THREE);
+      arcadeExhaust.update(scene, S);
+    }
     const C=window.CENTURION_COCKPIT;
     if(!C?.arcadeShell)return;
     const active=arcadeF16View(italyArcade,S);
@@ -205,6 +210,7 @@ helper = r'''
   }
   // ITALIA_ARCADE_END
 '''
+helper += Path(__file__).with_name("arcade_exhaust.js").read_text(encoding="utf-8") + "\n"
 patch("  // ITALIA_NATIVE_END", helper + "  // ITALIA_NATIVE_END")
 
 # --- fast unarmed jets in the Italy aircraft list -------------------------------------------
@@ -253,7 +259,7 @@ patch("function istruzioniHtml() {",
 patch("function aggiornaCamera(dt) {",
       "function aggiornaCamera(dt) { if (S && S.cineCam) syncArcadeF16();")
 patch("function distruggiScena() {",
-      "function distruggiScena() { if (scene && window.CENTURION_COCKPIT) CENTURION_COCKPIT.disposeArcadeShell(scene);")
+      "function distruggiScena() { if (arcadeExhaust) { arcadeExhaust.clear(); arcadeExhaust = null; } if (scene && window.CENTURION_COCKPIT) CENTURION_COCKPIT.disposeArcadeShell(scene);")
 patch("if (!cameraSequenza(dt)) aggiornaCameraBase(dt); scossaCamera(dt);",
       "if (!cameraSequenza(dt)) aggiornaCameraBase(dt); scossaCamera(dt); syncArcadeF16();")
 patch("hasInterior:!!(p.obj && CENTURION_COCKPIT.inspect(p.obj,S.cfg.aereo)?.hasInterior)",
