@@ -30,7 +30,12 @@ helper = r'''
   const ARC_R = 420;
   const arcadeRace = cfg => cfg?.arcadeMode === "race" && !AEREI[cfg.aereo]?.rotorcraft;
   const arcadeF16View = (active, state) => !!(active && state?.cfg?.aereo === "F16" && state.cam === "cockpit" && state.pl?.vivo && !state.seqCam && !state.cineCam);
+  let arcadeExhaust = null, arcadeImpact = null;
   function syncArcadeF16(){
+    if (italyArcade && S && scene) {
+      if (!arcadeExhaust) arcadeExhaust = makeArcadeExhaust(THREE, mobile());
+      arcadeExhaust.update(scene, S);
+    }
     const C=window.CENTURION_COCKPIT;
     if(!C?.arcadeShell)return;
     const active=arcadeF16View(italyArcade,S);
@@ -205,6 +210,27 @@ helper = r'''
   }
   // ITALIA_ARCADE_END
 '''
+helper += Path(__file__).with_name("arcade_exhaust.js").read_text(encoding="utf-8") + "\n"
+helper += Path(__file__).with_name("arcade_impact.js").read_text(encoding="utf-8") + "\n"
+
+# Replace just the four sprite batches. Keep the existing flash, camera, sound and debris.
+impact = s.index("function esplosioneSuolo(pos, k, opt) {")
+start = s.index("    for (let i = 0; i < 4; i++) emetti(p,", impact)
+end = s.index("    vfxShock(p, k, true);", start)
+sprites = s[start:end]
+if sprites.count("emetti(p,") != 4 or "function " in sprites:
+    raise RuntimeError("Unexpected ground impact sprite layout")
+patch(sprites, """    if (italyArcade) {
+      if (arcadeImpact) arcadeImpact.clear();
+      arcadeImpact = makeArcadeImpact(THREE, scene, V3(pos.x, y, pos.z), k, quotaSuolo, mobile() || S.italyGov?.lvl >= 1);
+    } else {
+""" + sprites + "    }\n")
+# Arcade renders flash, dust and scorch on the same elevation grid.
+patch("vfxShock(p, k, true);", "if (!italyArcade) vfxShock(p, k, true);")
+patch("if (fx) {\n      const anello = new THREE.Mesh(new THREE.RingGeometry(0.86, 1, 56)",
+      "if (fx && !italyArcade) {\n      const anello = new THREE.Mesh(new THREE.RingGeometry(0.86, 1, 56)")
+patch("function aggiornaEffetti(dt) {", """function aggiornaEffetti(dt) {
+    if (arcadeImpact && !arcadeImpact.tick(dt)) arcadeImpact = null;""")
 patch("  // ITALIA_NATIVE_END", helper + "  // ITALIA_NATIVE_END")
 
 # --- fast unarmed jets in the Italy aircraft list -------------------------------------------
@@ -253,7 +279,7 @@ patch("function istruzioniHtml() {",
 patch("function aggiornaCamera(dt) {",
       "function aggiornaCamera(dt) { if (S && S.cineCam) syncArcadeF16();")
 patch("function distruggiScena() {",
-      "function distruggiScena() { if (scene && window.CENTURION_COCKPIT) CENTURION_COCKPIT.disposeArcadeShell(scene);")
+      "function distruggiScena() { if (arcadeImpact) { arcadeImpact.clear(); arcadeImpact = null; } if (arcadeExhaust) { arcadeExhaust.clear(); arcadeExhaust = null; } if (scene && window.CENTURION_COCKPIT) CENTURION_COCKPIT.disposeArcadeShell(scene);")
 patch("if (!cameraSequenza(dt)) aggiornaCameraBase(dt); scossaCamera(dt);",
       "if (!cameraSequenza(dt)) aggiornaCameraBase(dt); scossaCamera(dt); syncArcadeF16();")
 patch("hasInterior:!!(p.obj && CENTURION_COCKPIT.inspect(p.obj,S.cfg.aereo)?.hasInterior)",
