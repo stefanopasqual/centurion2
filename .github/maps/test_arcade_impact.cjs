@@ -13,16 +13,20 @@ for(const mobile of [true,false]){
   const xyz=dust.geometry.attributes.position;
   assert.equal(samples,mobile?289:841);
   for(let i=0;i<xyz.count;i++){
-    const expected=height(contact.x+xyz.getX(i),contact.z+xyz.getZ(i))+1.6;
+    const expected=height(contact.x+xyz.getX(i),contact.z+xyz.getZ(i))+3.0;
     assert.ok(Math.abs(contact.y+xyz.getY(i)-expected)<1e-4);
   }
   let released=0;
   for(const m of root.children) for(const r of [m.geometry,m.material])
     r.addEventListener('dispose',()=>released++);
+  const plane=smoke.material.uniforms.floorPlane.value;
+  assert.ok(Math.abs(plane.x/plane.y+.41)<1e-5);
+  assert.ok(Math.abs(plane.z/plane.y-.16)<1e-5);
   const start=smoke.position.y;
   assert.ok(effect.tick(.5));
   assert.ok(smoke.position.y>start);
   assert.equal(samples,xyz.count);
+  assert.ok(Math.abs(plane.w*smoke.scale.y-plane.y*smoke.position.y)<1e-5);
   assert.equal(smoke.material.uniforms.t.value,.5);
   const camera=new T.PerspectiveCamera();
   camera.position.copy(contact).add(new T.Vector3(0,120,360));

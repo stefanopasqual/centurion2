@@ -27,18 +27,33 @@ const light = scene.children[1];
 assert.ok(light.intensity>0 && light.position.x===0);
 const camera = new T.PerspectiveCamera(60,1,.1,100);
 scene.updateMatrixWorld();
-let copies = 0;
+let copies = 0, expectedSize = 256;
 const renderer = {
   getRenderTarget:()=>null,
   getDrawingBufferSize:s=>s.set(512,512),
   copyFramebufferToTexture:(pos,tex)=>{
-    assert.ok(pos.x>=0 && pos.x<=256 && pos.y>=0 && pos.y<=256);
-    assert.equal(tex.image.width,256);
+    assert.ok(pos.x>=0 && pos.x<=512-expectedSize && pos.y>=0 && pos.y<=512-expectedSize);
+    assert.equal(tex.image.width,expectedSize);
     copies++;
   }
 };
 for (const jet of jets) jet.onBeforeRender(renderer,scene,camera);
 assert.equal(copies,2);
+for(const [lvl, size] of [[1,192],[2,128],[3,0],[0,256]]){
+  state.italyGov={lvl};
+  expectedSize=size;
+  v.update(scene,state);
+  const old=copies;
+  for(const jet of jets) jet.onBeforeRender(renderer,scene,camera);
+  assert.equal(copies-old,size?2:0);
+  assert.equal(jets[0].visible,!!size);
+  assert.ok(light.intensity>0);
+}
+const far=new T.PerspectiveCamera(60,1,.1,10000);
+far.position.z=5000;
+far.updateMatrixWorld();
+jets[0].onBeforeRender(renderer,scene,far);
+assert.equal(jets[0].material.uniforms.ready.value,0);
 renderer.getDrawingBufferSize=s=>s.set(128,128);
 jets[0].onBeforeRender(renderer,scene,camera);
 assert.equal(jets[0].material.uniforms.ready.value,0);

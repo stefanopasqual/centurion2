@@ -33,7 +33,7 @@ helper = r'''
   let arcadeExhaust = null, arcadeImpact = null;
   function syncArcadeF16(){
     if (italyArcade && S && scene) {
-      if (!arcadeExhaust) arcadeExhaust = makeArcadeExhaust(THREE);
+      if (!arcadeExhaust) arcadeExhaust = makeArcadeExhaust(THREE, mobile());
       arcadeExhaust.update(scene, S);
     }
     const C=window.CENTURION_COCKPIT;
@@ -222,9 +222,13 @@ if sprites.count("emetti(p,") != 4 or "function " in sprites:
     raise RuntimeError("Unexpected ground impact sprite layout")
 patch(sprites, """    if (italyArcade) {
       if (arcadeImpact) arcadeImpact.clear();
-      arcadeImpact = makeArcadeImpact(THREE, scene, V3(pos.x, y, pos.z), k, quotaSuolo, mobile());
+      arcadeImpact = makeArcadeImpact(THREE, scene, V3(pos.x, y, pos.z), k, quotaSuolo, mobile() || S.italyGov?.lvl >= 1);
     } else {
 """ + sprites + "    }\n")
+# Arcade renders flash, dust and scorch on the same elevation grid.
+patch("vfxShock(p, k, true);", "if (!italyArcade) vfxShock(p, k, true);")
+patch("if (fx) {\n      const anello = new THREE.Mesh(new THREE.RingGeometry(0.86, 1, 56)",
+      "if (fx && !italyArcade) {\n      const anello = new THREE.Mesh(new THREE.RingGeometry(0.86, 1, 56)")
 patch("function aggiornaEffetti(dt) {", """function aggiornaEffetti(dt) {
     if (arcadeImpact && !arcadeImpact.tick(dt)) arcadeImpact = null;""")
 patch("  // ITALIA_NATIVE_END", helper + "  // ITALIA_NATIVE_END")

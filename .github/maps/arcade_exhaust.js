@@ -1,7 +1,7 @@
 // Italia Arcade only. Nozzle groups point down local -Z.
 // Sample the already rendered scene in a small tile, never render the world twice.
-function makeArcadeExhaust(T) {
-  const size = 256, screen = new T.Vector2(), origin = new T.Vector2();
+function makeArcadeExhaust(T, mobile=false) {
+  const screen = new T.Vector2(), origin = new T.Vector2();
   const centre = new T.Vector3(), scratch = new T.Vector3();
   const jets = [];
   let model, light;
@@ -9,7 +9,7 @@ function makeArcadeExhaust(T) {
     for (const mesh of jets) {
       mesh.removeFromParent();
       mesh.geometry.dispose();
-      mesh.material.uniforms.frame.value.dispose();
+      mesh.material.uniforms.frame.value?.dispose();
       mesh.material.dispose();
     }
     jets.length = 0;
@@ -17,12 +17,17 @@ function makeArcadeExhaust(T) {
     light = model = null;
   }
 
-  function attach(nozzle) {
+  function makeTile(size) {
     const tile = new T.FramebufferTexture(size, size);
     tile.minFilter = tile.magFilter = T.LinearFilter;
     tile.generateMipmaps = false;
+    return tile;
+  }
+
+  function attach(nozzle) {
     const uniforms = {
-      frame: {value:tile}, offsetPx:{value:new T.Vector2()},
+      tileSize:{value:0},
+      frame: {value:null}, offsetPx:{value:new T.Vector2()},
       time:{value:0}, strength:{value:0}, ready:{value:0}
     };
     const material = new T.ShaderMaterial({
@@ -41,10 +46,10 @@ function makeArcadeExhaust(T) {
         varying vec3 local;
         uniform sampler2D frame;
         uniform vec2 offsetPx;
-        uniform float time, strength, ready;
+        uniform float time, strength, ready, tileSize;
         void main(){
-           #include <logdepthbuf_fragment>
-          vec2 uv = (gl_FragCoord.xy-offsetPx)/${size}.0;
+          #include <logdepthbuf_fragment>
+          vec2 uv = (gl_FragCoord.xy-offsetPx)/tileSize;
           vec2 border = min(uv, 1.-uv);
           float fade = smoothstep(.015,.16,min(border.x,border.y));
           if (ready<.5 || fade<=0.) discard;
@@ -53,7 +58,7 @@ function makeArcadeExhaust(T) {
           vec2 shift = vec2(sin(wave+local.y*6.), cos(wave*.73+local.x*7.));
           shift += .48*sin(local.yx*12.+wave*1.83);
           float mask = smoothstep(0.,.09,d)*(1.-smoothstep(.21,1.,d));
-          vec3 rgb = texture2D(frame,uv+shift*(2.1/${size}.0)*strength).rgb;
+          vec3 rgb = texture2D(frame,uv+shift*(2.1/tileSize)*strength).rgb;
           gl_FragColor = vec4(rgb,fade*mask*.82);
         }`
     });
@@ -66,11 +71,23 @@ function makeArcadeExhaust(T) {
     mesh.onBeforeRender = (renderer, scene, camera) => {
       uniforms.ready.value = 0;
       material.uniformsNeedUpdate = true;
-      if (renderer.getRenderTarget() || renderer.xr?.isPresenting) return;
+      const size = uniforms.tileSize.value;
+      if (!mesh.visible || !size || renderer.getRenderTarget() || renderer.xr?.isPresenting) return;
       renderer.getDrawingBufferSize(screen);
       if (Math.min(screen.x,screen.y)<size) return;
       centre.set(0,0,-.32).applyMatrix4(mesh.matrixWorld).project(camera);
       if (Math.abs(centre.z)>1 || Math.abs(centre.x)>1.2 || Math.abs(centre.y)>1.2) return;
+      // Skip the framebuffer read when even the widest section is subpixel.
+      scratch.set(1,0,-.32).applyMatrix4(mesh.matrixWorld).project(camera);
+      const dx=(scratch.x-centre.x)*screen.x, dy=(scratch.y-centre.y)*screen.y;
+      scratch.set(0,1,-.32).applyMatrix4(mesh.matrixWorld).project(camera);
+      const ex=(scratch.x-centre.x)*screen.x, ey=(scratch.y-centre.y)*screen.y;
+      if (Math.max(dx*dx+dy*dy,ex*ex+ey*ey)<4) return;
+      if (uniforms.frame.value?.image.width !== size) {
+        uniforms.frame.value?.dispose();
+        uniforms.frame.value = makeTile(size);
+      }
+      const tile = uniforms.frame.value;
       origin.set((centre.x+1)*screen.x/2-size/2,(centre.y+1)*screen.y/2-size/2);
       origin.x = Math.max(0,Math.min(screen.x-size,Math.floor(origin.x)));
       origin.y = Math.max(0,Math.min(screen.y-size,Math.floor(origin.y)));
@@ -99,6 +116,9 @@ function makeArcadeExhaust(T) {
     }
     if (!light) return;
     const active = p.vivo && p.fuel>0 && state.cam!=='cockpit' && p.obj.visible;
+    // Reuse the terrain governor's hysteresis. Keep engine glow at every tier.
+    const level = state.italyGov?.lvl || 0;
+    const size = level >= 3 ? 0 : level >= 2 ? 128 : mobile || level === 1 ? 192 : 256;
     const ab = Math.min(1,Math.max(0,p.ab||0));
     const power = .45*Math.min(1,Math.max(0,p.spinta||0))+.55*ab;
     light.intensity = active ? ab*ab*(state.cfg?.ora==='notte'?4:1.6) : 0;
@@ -106,7 +126,8 @@ function makeArcadeExhaust(T) {
     for (const mesh of jets) {
       const nozzle = mesh.parent;
       const radius = nozzle.userData.pb_rx || .4;
-      mesh.visible = !!active && power>.06;
+      mesh.visible = !!active && power>.06 && size>0;
+      mesh.material.uniforms.tileSize.value = size;
       mesh.scale.set(radius*2.7,radius*2.7,radius*(10+14*power));
       mesh.material.uniforms.time.value = state.t%1000;
       mesh.material.uniforms.strength.value = power;
